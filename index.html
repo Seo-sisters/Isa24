@@ -115,12 +115,49 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;marg
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--onink);font-weight:600}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--onink);padding:10px 14px;font-size:13px;z-index:30}
 </style>
+<style>
+.ig .dbox{border:2px solid var(--ink);padding:4px 10px;text-align:center;font-size:10px;font-weight:600;color:var(--sub)}
+.ig .dbox b{display:block;font-size:22px;line-height:1.1;color:var(--ink)}
+.ig .diff{margin-top:16px;border:1.5px solid var(--green);padding:12px 14px}
+.ig .dt{font-size:11px;font-weight:700;color:var(--green)}
+.ig .dl{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:6px 0 4px;font-size:14px}
+.ig .dl s{color:var(--mute)}.ig .dl b{font-size:18px}.ig .dl .n{font-size:12px;font-weight:600}
+.ig .dx{font-size:12px;margin-top:3px}
+.ig .dn{display:flex;gap:18px;align-items:center;margin-top:18px}
+.ig .dwrap{position:relative;width:140px;height:140px;flex:none}
+.ig .dc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ig .dc b{font-size:30px;line-height:1}.ig .dc span{font-size:11px;color:var(--sub);margin-top:4px}.ig .dc i{font-size:10px;font-style:normal;font-weight:600;margin-top:2px}
+.ig .lg{flex:1;display:flex;flex-direction:column;gap:9px;font-size:12px}
+.ig .lg>div{display:flex;justify-content:space-between;gap:6px}
+.ig .lg span{display:flex;gap:6px;align-items:center}.ig .lg i,.ig .sleg i{width:10px;height:10px;display:inline-block;flex:none}
+.ig .tlx{position:relative;margin-top:30px}
+.ig .ln0{position:absolute;left:8%;right:8%;top:7px;height:2px;background:var(--ink)}
+.ig .flag{position:absolute;top:-26px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}
+.ig .flag span{font-size:10px;font-weight:700;color:#fff;background:#B8321F;padding:1px 5px}.ig .flag i{width:1px;height:14px;background:#B8321F}
+.ig .evs{display:grid;position:relative}
+.ig .evs>div{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.ig .evs i{width:16px;height:16px;border-radius:50%;background:var(--bg);border:2px solid var(--ink);box-sizing:border-box;margin-bottom:4px}
+.ig .evs i.big{width:22px;height:22px;border-width:3px;margin-top:-3px;margin-bottom:1px}.ig .evs i.und{border-color:var(--amber)}
+.ig .evs .pd i{background:var(--ink)}.ig .evs .pd b{color:var(--mute);text-decoration:line-through}
+.ig .evs em{font-style:normal;font-size:10px;color:var(--sub)}.ig .evs em.amber{color:var(--amber);font-weight:600}
+.ig .evs span{font-size:11px}.ig .evs b{font-size:12px;line-height:1.3}
+.ig .evs u{text-decoration:none;font-size:10px;border:1px dashed var(--ink);padding:0 4px;margin-top:2px}
+.ig .sbar{display:flex;height:34px;margin-top:12px;border:1px solid var(--ink)}
+.ig .sbar div{display:flex;align-items:center;padding-left:6px;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;min-width:0}
+.ig .sleg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--sub)}.ig .sleg span{display:flex;gap:5px;align-items:center}
+.ig .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.ig .tags span{font-size:11px;border:1px dashed var(--amber);color:var(--amber);padding:2px 6px}
+.ig .tmp{margin-top:12px;border:1px dashed var(--ink);padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px}
+.ig .tmp>span{font-size:11px;font-weight:700;border:1px solid var(--ink);padding:2px 6px;white-space:nowrap}
+.ig .nx{margin-top:20px;background:#16181A;color:#fff;padding:14px 16px}
+.ig .nx>div:first-child{font-size:11px;font-weight:600;opacity:.75}.ig .nx b{font-size:15px}.ig .nx .row span{font-size:12px}.ig .nx p{margin:4px 0 0;font-size:12px}
+.ig .foot{margin-top:14px;font-size:10px;color:var(--mute);text-align:center}
+</style>
 <div id="layer"></div>
 
 <script>
 {
 const KEY='ipjujangbu.v1';
-const CATS={house:'집값',fee:'취득 부대비용',interior:'인테리어',move:'이사·입주'};
+const CATS={house:'집값',fee:'취득 부대비용',interior:'인테리어',move:'이사·입주',repay:'임시자금 상환'};
 const ST={confirmed:'확정',planned:'예정',review:'검토'};
 let S=null, db=null, ready=false, readOnly=false, route='home', filter='all', incReview=false, report=null, lastJSON='';
 
@@ -171,17 +208,30 @@ const net=s=>(s.amount||0)-(s.deduct||0);
 const addDays=(d,n)=>{const t=new Date(utc(d)+n*864e5);return t.toISOString().slice(0,10)};
 function calc(){
   const cl=(S.items.find(i=>i.cat==='house'&&i.name==='잔금')||{}).due||'';
-  const items=S.items.map(o=>{const i=o.auto&&!o.due&&cl?{...o,due:addDays(cl,60)}:o;const a=amt(i),paid=i.paid||0;const al=S.allocs.filter(x=>x.itemId===i.id);const alloc=al.reduce((t,x)=>t+x.amount,0);
-    const cover=Math.max(Math.min(alloc,a)-paid,0);const short=Math.max(a-Math.max(paid,alloc),0);void 0;
-    const byS={confirmed:0,planned:0,review:0};if(alloc>0&&cover>0)al.forEach(x=>{const s=S.sources.find(y=>y.id===x.srcId);if(s)byS[s.status]+=cover*x.amount/alloc});
+  const srcById=id=>S.sources.find(y=>y.id===id);
+  const virt=[],vAl=[];
+  S.sources.filter(s=>s.kind==='temp'&&s.amount>0).forEach(s=>{
+    const days=s.date&&s.repayDate?Math.max(Math.round((utc(s.repayDate)-utc(s.date))/864e5),0):0;
+    const intr=Math.round(s.amount*(s.rate||0)/100*days/365/10)*10;
+    virt.push({id:'rp_'+s.id,cat:'repay',name:s.name+' 상환',amount:s.amount,paid:s.repaid?s.amount:0,due:s.repayDate||'',dueNote:'임시자금 상환',memo:'',virtual:true,src:s.id});
+    if(intr>0)virt.push({id:'int_'+s.id,cat:'fee',name:s.name+' 이자',amount:intr,paid:s.repaid?intr:0,due:s.repayDate||'',dueNote:`연 ${s.rate}% · ${days}일 (예상)`,memo:'',virtual:true,src:s.id});
+    if(s.repaySrcId&&srcById(s.repaySrcId))vAl.push({id:'va_'+s.id,srcId:s.repaySrcId,itemId:'rp_'+s.id,amount:s.amount,virtual:true});
+  });
+  const allocs=[...S.allocs,...vAl];
+  const contrib={};
+  const items=[...S.items,...virt].map(o=>{const i=o.auto&&!o.due&&cl?{...o,due:addDays(cl,60)}:o;const a=amt(i),paid=i.paid||0;const al=allocs.filter(x=>x.itemId===i.id);const alloc=al.reduce((t,x)=>t+x.amount,0);
+    const cover=Math.max(Math.min(alloc,a)-paid,0);const short=Math.max(a-Math.max(paid,alloc),0);
+    const byS={confirmed:0,planned:0,review:0};if(alloc>0&&cover>0)al.forEach(x=>{const s=srcById(x.srcId);if(s&&s.kind!=='temp'){const v=cover*x.amount/alloc;byS[s.status]+=v;contrib[s.id]=(contrib[s.id]||0)+v}});
     return {...i,a,paid,alloc,al,cover,short,unpaid:Math.max(a-paid,0),byS}});
-  const sum=(f)=>items.reduce((t,i)=>t+f(i),0);
-  const T=sum(i=>i.a),P=sum(i=>Math.min(i.paid,i.a)),C=sum(i=>i.cover),SH=sum(i=>i.short);
+  const sum=(f,arr=items)=>arr.reduce((t,i)=>t+f(i),0);
+  const real=items.filter(i=>i.cat!=='repay');
+  const T=sum(i=>i.a,real),SH=sum(i=>i.short);
   const byS={confirmed:sum(i=>i.byS.confirmed),planned:sum(i=>i.byS.planned),review:sum(i=>i.byS.review)};
-  const srcs=S.sources.map(s=>{const used=S.allocs.filter(x=>x.srcId===s.id).reduce((t,x)=>t+x.amount,0);return {...s,net:net(s),used,rem:net(s)-used}});
-  const blank=items.filter(i=>!i.a);
-  const closing=(S.items.find(i=>i.cat==='house'&&i.name==='잔금')||{}).due||'';
-  return {items,T,P,C,SH,byS,srcs,blank,closing};
+  const P=Math.max(T-byS.confirmed-byS.planned-byS.review-SH,0);
+  const srcs=S.sources.map(s=>{const used=allocs.filter(x=>x.srcId===s.id).reduce((t,x)=>t+x.amount,0);return {...s,net:net(s),used,rem:net(s)-used,contrib:contrib[s.id]||0}});
+  const blank=items.filter(i=>!i.a&&!i.virtual);
+  const temps=srcs.filter(s=>s.kind==='temp'&&s.amount>0&&!s.repaid);
+  return {items,T,P,SH,byS,srcs,blank,closing:cl,temps};
 }
 
 /* ---------- 저장 ---------- */
@@ -214,6 +264,7 @@ function vHome(c){
   <div class="total"><span style="font-weight:700;font-size:14px">조달 계획 필요</span><span class="n red" style="font-size:21px;font-weight:600">${won(c.SH)}</span></div></div>
   <div class="bar"><i style="width:${pct(c.P)}%;background:var(--ink)"></i><i style="width:${pct(c.byS.confirmed)}%;background:var(--green)"></i><i style="width:${pct(c.byS.planned)}%;background:var(--green);opacity:.45"></i><i style="width:${pct(c.byS.review)}%;background:var(--amber);opacity:.6"></i><i class="hatch" style="flex:1"></i></div>
   <div class="row n" style="margin-top:6px;font-size:11px;color:var(--sub)"><span>지급 ${pct(c.P).toFixed(1)}% · 확정 ${pct(c.byS.confirmed).toFixed(1)}% · 예정 ${pct(c.byS.planned).toFixed(1)}%</span><span>부족 ${pct(c.SH).toFixed(1)}%</span></div>
+  ${c.temps.map(t=>`<button class="src" data-src="${t.id}" style="margin-top:12px;border:1px dashed var(--ink);padding:10px 12px"><div><div style="font-size:13px;font-weight:700">갚아야 할 임시자금 · ${esc(t.name)}</div><div class="sm">${t.repayDate?fd(t.repayDate)+' 상환':'상환일 미정'}${t.repaySrcId?' · '+esc((S.sources.find(x=>x.id===t.repaySrcId)||{}).name||'')+'로':''}</div></div><span class="n" style="font-size:14px;font-weight:600">${won(t.amount)}</span></button>`).join('')}
   </section>
   <section class="s" style="padding-top:4px"><div class="row"><div class="cap">지급 일정</div><a href="#ledger" class="hint" style="color:var(--sub)">장부 보기</a></div>
   <div class="list" style="margin-top:6px">${rows}</div></section>
@@ -222,13 +273,14 @@ function vHome(c){
 
 /* ---------- 화면: 장부 ---------- */
 function vLedger(c){
-  const f=Object.entries({all:'전체',...CATS}).map(([k,v])=>`<button data-filter="${k}" aria-pressed="${filter===k}">${k==='fee'?'부대비용':v}</button>`).join('');
-  const secs=Object.entries(CATS).filter(([k])=>filter==='all'||filter===k).map(([k,v],n)=>{
+  const hasRp=c.items.some(i=>i.cat==='repay');const cats=Object.entries(CATS).filter(([k])=>k!=='repay'||hasRp);
+  const f=[['all','전체'],...cats].map(([k,v])=>`<button data-filter="${k}" aria-pressed="${filter===k}">${k==='fee'?'부대비용':v}</button>`).join('');
+  const secs=cats.filter(([k])=>filter==='all'||filter===k).map(([k,v],n)=>{
     const its=c.items.filter(i=>i.cat===k);const ta=its.reduce((t,i)=>t+i.a,0),tp=its.reduce((t,i)=>t+i.paid,0);
     const rows=its.map(i=>`<tr data-edit="${i.id}"><td class="nmc">${esc(i.name)}${i.evidence?'<span class="tag">양도세</span>':''}${i.dueNote||i.due?`<div class="sm">${esc([i.due?fd(i.due):'',i.dueNote].filter(Boolean).join(' · '))}</div>`:''}</td>
-      <td class="n">${i.a?won(i.a):'<span class="red" style="font-family:inherit;font-size:12px">입력</span>'}${i.auto?'<div class="sm" style="font-family:inherit">자동 계산</div>':''}</td>
+      <td class="n">${i.a?won(i.a):'<span class="red" style="font-family:inherit;font-size:12px">입력</span>'}${i.auto||i.virtual?'<div class="sm" style="font-family:inherit">자동 계산</div>':''}</td>
       <td class="n ${i.paid?'':'mute'}">${i.paid?won(i.paid):'—'}${i.a&&i.paid>=i.a?'<div class="sm" style="font-family:inherit;font-weight:700;color:var(--ink)">완납</div>':i.paid>i.a?'<div class="sm red">초과</div>':''}</td></tr>`).join('');
-    return `<section class="s" style="padding-bottom:8px"><div class="row"><h2>${n+1}. ${v}</h2><button class="hbtn" data-add="${k}">+ 추가</button></div>
+    return `<section class="s" style="padding-bottom:8px"><div class="row"><h2>${n+1}. ${v}</h2>${k==='repay'?'<span class="hint">조달 탭 재원에서 관리</span>':`<button class="hbtn" data-add="${k}">+ 추가</button>`}</div>
     ${its.length?`<table class="t"><thead><tr><th style="width:46%">항목</th><th style="width:28%">예정</th><th style="width:26%">지급</th></tr></thead><tbody>${rows}</tbody>
     <tfoot><tr><td>소계</td><td class="n">${won(ta)}</td><td class="n">${won(tp)}</td></tr></tfoot></table>`:'<p class="hint">등록한 항목이 없어요</p>'}
     ${k==='interior'?'<p class="hint" style="margin:8px 0 0">양도세 표시 = 팔 때 필요경비가 될 수 있는 공사. 계약서·세금계산서를 함께 보관하세요.</p>':''}</section>`}).join('');
@@ -237,23 +289,28 @@ function vLedger(c){
 
 /* ---------- 화면: 조달 ---------- */
 function vFunding(c){
-  const src=c.srcs.map(s=>`<button class="src" data-src="${s.id}"><div><div class="nm">${esc(s.name)}</div><div class="sm">${esc([s.date?fd(s.date)+' 입금':'',s.deduct?`${s.deductNote||'차감'} −${won(s.deduct)}`:'',s.memo].filter(Boolean).join(' · '))}</div>
-   ${s.net?`<div class="sm">배정 <span class="n">${won(s.used)}</span> · 남음 <span class="n ${s.rem<0?'red':''}">${won(s.rem)}</span></div>`:''}</div>
-   <div style="display:flex;gap:8px;align-items:center"><span class="n ${s.status==='confirmed'?'green':''}" style="font-size:14px">${s.net?won(s.net):'<span class="red" style="font-family:inherit;font-size:12px">금액</span>'}</span><span class="chip c-${s.status}">${ST[s.status]}</span></div></button>`).join('');
-  const pays=c.items.filter(i=>i.unpaid>0&&i.a>0).sort((a,b)=>(a.due||'0000')<(b.due||'0000')?-1:1).map(i=>`<div class="pay"><div class="row"><div><div class="nm">${esc(i.name)}</div><div class="sm">${i.due?fd(i.due):'날짜 미정'}${i.dueNote?' · '+esc(i.dueNote):''}</div></div>
+  const nm=id=>(S.sources.find(x=>x.id===id)||{}).name||'?';
+  const src=c.srcs.map(s=>{const temp=s.kind==='temp';
+    const sub=temp?[s.date?fd(s.date)+' 사용':'사용일 미정',s.repayDate?fd(s.repayDate)+' 상환':'',s.rate?`연 ${s.rate}%`:'',s.repaySrcId?nm(s.repaySrcId)+'로 상환':'상환 재원 미정',s.repaid?'상환 완료':''].filter(Boolean):[s.date?fd(s.date)+' 입금':'',s.deduct?`${s.deductNote||'차감'} −${won(s.deduct)}`:'',s.memo].filter(Boolean);
+    const over=temp&&s.limit&&s.amount>s.limit;
+    return `<button class="src" data-src="${s.id}"><div><div class="nm">${esc(s.name)}${temp?' <span class="chip" style="border-style:dashed;color:var(--ink)">임시</span>':''}</div><div class="sm">${esc(sub.join(' · '))}</div>
+   ${over?`<div class="sm red">한도 ${won(s.limit)} 초과</div>`:''}
+   ${s.net?`<div class="sm">배정 <span class="n">${won(s.used)}</span> · 남음 <span class="n ${s.rem<0?'red':''}">${won(s.rem)}</span>${temp&&s.limit?` · 한도 <span class="n">${won(s.limit)}</span>`:''}</div>`:''}</div>
+   <div style="display:flex;gap:8px;align-items:center"><span class="n ${s.status==='confirmed'?'green':''}" style="font-size:14px">${s.net?won(s.net):'<span class="red" style="font-family:inherit;font-size:12px">금액</span>'}</span><span class="chip c-${s.status}">${ST[s.status]}</span></div></button>`}).join('');
+  const pays=c.items.filter(i=>i.unpaid>0&&i.a>0).sort((a,b)=>(a.due||'0000')<(b.due||'0000')?-1:1).map(i=>{const rp=i.cat==='repay';
+    return `<div class="pay"${rp?' style="border-left:3px dashed var(--ink);padding-left:10px"':''}><div class="row"><div><div class="nm">${esc(i.name)}</div><div class="sm">${i.due?fd(i.due):'날짜 미정'}${i.dueNote?' · '+esc(i.dueNote):''}</div></div>
     <div style="text-align:right"><div class="n" style="font-size:14px">${won(i.unpaid)}</div><div class="sm">${i.short?`부족 <span class="n red">${won(i.short)}</span>`:'<span class="green">충당 완료</span>'}</div></div></div>
-    <div class="alloc">${i.al.map(x=>{const s=S.sources.find(y=>y.id===x.srcId);return `<span>${esc(s?s.name:'?')} <b class="n">${man(x.amount)}</b></span>`}).join('')}<button class="hbtn" style="min-height:28px;color:var(--ink);text-decoration:underline" data-alloc="${i.id}">${i.al.length?'배정 수정':'+ 재원 배정'}</button></div></div>`).join('');
-  // 현금흐름
-  const ev=[];c.srcs.filter(s=>s.net>0&&(s.status!=='review'||incReview)).forEach(s=>ev.push({d:s.date||'0000',k:s.date?'':'지금',t:s.name,v:s.net}));
+    <div class="alloc">${i.al.map(x=>`<span>${esc(nm(x.srcId))} <b class="n">${man(x.amount)}</b></span>`).join('')}<button class="hbtn" style="min-height:28px;color:var(--ink);text-decoration:underline" data-alloc="${i.id}">${rp?'상환 재원 설정':i.al.length?'배정 수정':'+ 재원 배정'}</button></div></div>`}).join('');
+  const ev=[];c.srcs.filter(s=>s.net>0&&!(s.kind==='temp'&&s.repaid)&&(s.status!=='review'||incReview)).forEach(s=>ev.push({d:s.date||'0000',k:s.date?'':'지금',t:s.name+(s.kind==='temp'?' (임시)':''),v:s.net}));
   c.items.filter(i=>i.unpaid>0&&i.a>0).forEach(i=>ev.push({d:i.due||'0001',k:i.due?'':'날짜 미정',t:i.name,v:-i.unpaid}));
   ev.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:b.v-a.v);
   const groups=[];ev.forEach(e=>{let g=groups[groups.length-1];if(!g||g.d!==e.d){g={d:e.d,k:e.k,rows:[]};groups.push(g)}g.rows.push(e)});
   let bal=0;const tl=groups.map(g=>{g.rows.forEach(r=>bal+=r.v);return `<div class="g"><div class="d ${g.d===c.closing?'red':''}">${g.k||fd(g.d)}${g.d===c.closing?' · 잔금일':''}</div>${g.rows.map(r=>`<div class="r"><span>${esc(r.t)}</span><span class="n ${r.v>0?'green':''}">${r.v>0?'+':'−'}${won(Math.abs(r.v))}</span></div>`).join('')}
    <div class="b"><span>누적 잔액</span><span class="n ${bal<0?'red':''}" style="font-weight:600">${won(bal)}</span></div></div>`}).join('');
-  return `<section class="s"><div class="row"><h2>재원</h2><button class="hbtn" data-addsrc="1">+ 추가</button></div><div style="margin-top:8px;border-top:1px solid var(--ink)">${src||'<p class="hint">재원을 추가하세요</p>'}</div></section>
-  <section class="s" style="padding-top:4px"><div class="row"><h2>지급별 충당</h2><span class="hint">미지급분 기준</span></div><div style="margin-top:8px;border-top:1px solid var(--ink)">${pays}</div>
+  return `<section class="s"><div class="row"><h2>지급별 충당</h2><span class="hint">미지급분 기준</span></div><div style="margin-top:8px;border-top:1px solid var(--ink)">${pays||'<p class="hint">남은 지급이 없어요</p>'}</div>
   <div class="total" style="margin-top:4px"><span style="font-weight:700;font-size:14px">조달 계획 필요</span><span class="n red" style="font-size:19px;font-weight:600">${won(c.SH)}</span></div>
-  <p class="hint">지급은 배정된 재원에서 먼저 나간 것으로 봐요.</p></section>
+  <p class="hint">지급은 배정된 재원에서 먼저 나간 것으로 봐요. 임시자금은 갚을 돈까지 함께 따져요.</p></section>
+  <section class="s" style="padding-top:4px"><div class="row"><h2>재원</h2><button class="hbtn" data-addsrc="1">+ 추가</button></div><div style="margin-top:8px;border-top:1px solid var(--ink)">${src||'<p class="hint">재원을 추가하세요</p>'}</div></section>
   <section class="s" style="padding-top:4px"><div class="row"><h2>날짜별 현금흐름</h2></div>
   <label class="toggle"><input type="checkbox" id="incR" ${incReview?'checked':''}>검토 중인 재원도 넣어서 보기</label>
   <div class="tl">${tl||'<p class="hint">일정이 없어요</p>'}</div>
@@ -261,42 +318,83 @@ function vFunding(c){
 }
 
 /* ---------- 리포트 ---------- */
-function buildReport(c){
-  const up=c.items.filter(i=>i.cat==='house'&&i.unpaid>0).map(i=>({name:i.name,when:i.due?md(i.due):(i.dueNote||'날짜 미정'),v:i.unpaid}));
-  const fee=c.items.filter(i=>i.cat!=='house'&&i.unpaid>0).reduce((t,i)=>t+i.unpaid,0);
-  const plan={confirmed:[],planned:[],review:[]};c.srcs.forEach(s=>plan[s.status].push(s.name));
-  const since=S.settings.lastReportAt||'';const changes=S.log.filter(l=>!since||l.t>=since).slice(0,6).map(l=>l.s);
-  return {asOf:today(),closing:c.closing,T:c.T,P:c.P,conf:c.byS.confirmed,plan:c.byS.planned,rev:c.byS.review,SH:c.SH,up,fee,src:plan,changes,name:S.settings.name||''};
+const CIRC=339.29;
+const shortN=n=>/마이너스|마통/.test(n)?'마통':n.length>6?n.slice(0,6):n;
+const estW=t=>[...t].reduce((w,ch)=>w+(/[가-힣]/.test(ch)?12.2:7.3),0);
+function barLab(b,px){const full=`${b.label} ${man(b.v)}`;if(estW(full)+12<=px)return full;if(estW(man(b.v))+12<=px)return man(b.v);return ''}
+function info(c){
+  const real=c.items.filter(i=>i.cat!=='repay'&&i.a>0),repays=c.items.filter(i=>i.cat==='repay'&&i.unpaid>0);
+  const srcN=id=>S.sources.find(y=>y.id===id);
+  const g={};real.forEach(i=>{if(!i.due&&i.cat!=='house')return;const k=i.due||'x_'+i.id;(g[k]=g[k]||{due:i.due,items:[]}).items.push(i)});
+  let ev=Object.values(g).map(x=>{const h=x.items.find(i=>i.cat==='house'),lead=h||x.items[0];
+    const tags=[];x.items.forEach(i=>i.al.forEach(a=>{const s=srcN(a.srcId);if(s&&s.kind==='temp'&&i.unpaid>0&&!tags.includes(shortN(s.name)+' 사용'))tags.push(shortN(s.name)+' 사용')}));
+    repays.forEach(r=>{if(r.due&&r.due===x.due)tags.push(shortN(r.name.replace(/ 상환$/,''))+' 상환')});
+    const names=[];let short=0;x.items.forEach(i=>{short+=i.short;i.al.forEach(a=>{const s=srcN(a.srcId);if(s&&!names.includes(s.name))names.push(s.name)})});
+    return {due:x.due,when:x.due?`${+x.due.slice(5,7)}.${+x.due.slice(8,10)}`:'미정',label:lead.name.replace(/^매매/,'').replace(/ 잔액$/,'')+(x.items.length>1?' 등':''),full:lead.name+(x.items.length>1?' 등':''),
+      v:x.items.reduce((t,i)=>t+i.a,0),unpaid:x.items.reduce((t,i)=>t+i.unpaid,0),paid:x.items.every(i=>i.unpaid===0),tags,short,names}});
+  const done=ev.filter(e=>e.paid).sort((a,b)=>(a.due||'')<(b.due||'')?-1:1),todo=ev.filter(e=>!e.paid).sort((a,b)=>(a.due||'0')<(b.due||'0')?-1:1);
+  ev=[...done.slice(-1),...todo].slice(0,5);const flag=ev.findIndex(e=>!e.paid);
+  const pal={confirmed:['#0B6B4F','#2F8A6C'],planned:['#8FC1AE','#BFDCD0'],review:['#E0C48A','#EBD6AA']},cnt={confirmed:0,planned:0,review:0};
+  const bar=[{label:'지급·저축',v:c.P,col:'#16181A',ink:'#fff'}];
+  ['confirmed','planned','review'].forEach(st=>c.srcs.filter(s=>s.status===st&&s.contrib>0).sort((a,b)=>b.contrib-a.contrib).forEach(s=>{bar.push({label:s.name,v:s.contrib,col:pal[st][cnt[st]++%2],ink:st==='confirmed'?'#fff':'#0B3D2E',st})}));
+  bar.push({label:'부족',v:c.SH,col:'#F1D9D4',ink:'#B8321F'});
+  const nx=todo[0];
+  const next=nx?{name:nx.full,when:nx.due?md(nx.due):'날짜 미정',v:nx.unpaid,ok:nx.short===0,msg:nx.short===0?`${nx.names.join(' + ')}${nx.names.length?'로 ':''}준비 완료`:`${nx.names.length?nx.names.join(' + ')+' 배정 · ':''}${man(nx.short)} 더 필요`}:null;
+  const plan={confirmed:[],planned:[],review:[]};c.srcs.filter(s=>s.kind!=='temp').forEach(s=>plan[s.status].push(s.name));
+  const r={asOf:today(),closing:c.closing,name:S.settings.name||'',T:c.T,P:c.P,conf:c.byS.confirmed,plan:c.byS.planned,rev:c.byS.review,SH:c.SH,pct:c.T?(c.T-c.SH)/c.T:0,
+    ev,flag,bar,next,src:plan,
+    temps:c.temps.map(t=>({name:t.name,v:t.amount,use:t.date?md(t.date):'',rep:t.repayDate?md(t.repayDate):'',by:(srcN(t.repaySrcId)||{}).name||''})),
+    snap:{asOf:today(),SH:c.SH,pct:c.T?(c.T-c.SH)/c.T:0,src:Object.fromEntries(c.srcs.filter(s=>s.net>0).map(s=>[s.name,{st:s.status,v:s.net,temp:s.kind==='temp'}])),paid:Object.fromEntries(c.items.filter(i=>!i.virtual).map(i=>[i.name,i.unpaid===0&&i.a>0]))}};
+  r.diff=diffOf(r);return r;
 }
-function vReportCard(r){
-  const d=dday(r.closing),pct=x=>r.T?x/r.T*100:0,ready=r.P+r.conf;
-  return `<article class="card" id="rcard"><div class="row"><div style="font-size:12px;font-weight:700;letter-spacing:.06em">${esc(r.name||'우리 집')} 입주 자금</div><div class="hint">${md(r.asOf)} 기준</div></div>
-  <div class="big">${d==null?'잔금일 미정':d>=0?`잔금까지 <span class="n">${d}</span>일 남았어요`:'잔금을 마쳤어요'}</div>
-  ${r.closing?`<div class="hint" style="margin-top:4px">잔금일 ${r.closing.slice(0,4)}년 ${md(r.closing)} (바뀔 수 있음)</div>`:''}
-  <div class="blk"><div class="row" style="font-size:13px"><span>마련한 돈</span><span><b class="green" style="font-size:18px">${man(ready)}</b> <span class="hint">/ ${man(r.T)} 원</span></span></div>
-  <div class="bar" style="height:12px"><i style="width:${pct(r.P)}%;background:var(--ink)"></i><i style="width:${pct(r.conf)}%;background:var(--green)"></i><i style="width:${pct(r.plan)}%;background:var(--green);opacity:.45"></i><i style="width:${pct(r.rev)}%;background:var(--amber);opacity:.6"></i><i class="hatch" style="flex:1"></i></div>
-  <div class="ln" style="margin-top:8px"><span class="hint">지급 완료 · 확정</span><span>${man(ready)}</span></div>
-  <div class="ln"><span class="hint">들어올 예정</span><span>${man(r.plan)}</span></div>
-  ${r.rev?`<div class="ln"><span class="hint">검토 중</span><span>${man(r.rev)}</span></div>`:''}
-  <div class="ln"><span class="hint">아직 방법 없음</span><b class="red">${man(r.SH)}</b></div></div>
-  <div class="blk"><div class="cap">다가오는 지급</div>${r.up.map(u=>`<div class="ln"><span>${esc(u.name)} <span class="hint">· ${esc(u.when)}</span></span><b>${man(u.v)}</b></div>`).join('')}${r.fee?`<div class="ln"><span>세금·인테리어 등</span><b>${man(r.fee)}</b></div>`:''}</div>
-  <div class="blk"><div class="cap">돈 마련 계획</div>${Object.entries(r.src).filter(([,v])=>v.length).map(([k,v])=>`<div style="display:flex;gap:10px;margin-top:8px;font-size:13px"><span class="chip c-${k}" style="height:fit-content">${ST[k]}</span><span>${esc(v.join(', '))}</span></div>`).join('')}</div>
-  ${r.changes&&r.changes.length?`<div class="note" style="margin-top:18px"><b>지난 공유 이후 바뀐 점</b>${r.changes.map(s=>`<div>· ${esc(s)}</div>`).join('')}</div>`:''}
-  </article>`;
+function diffOf(r){
+  const p=S.settings.lastReport;if(!p)return null;const L=[];
+  Object.entries(r.snap.src).forEach(([n,s])=>{const o=p.src[n];
+    if(!o)L.push(['+',`${n} ${man(s.v)} (${s.temp?'임시':ST[s.st]})`]);
+    else{if(o.st!==s.st)L.push(['·',`${n} ${ST[o.st]} → ${ST[s.st]}`]);if(o.v!==s.v)L.push(['·',`${n} ${man(o.v)} → ${man(s.v)}`])}});
+  Object.keys(p.src).forEach(n=>{if(!r.snap.src[n])L.push(['−',`${n} 제외`])});
+  Object.entries(r.snap.paid).forEach(([n,v])=>{if(v&&p.paid&&p.paid[n]===false)L.push(['✓',`${n} 지급 완료`])});
+  return {since:p.asOf,from:p.SH,to:r.SH,pp:Math.round((r.pct-p.pct)*100),lines:L.slice(0,5)};
 }
-function reportText(r){
-  const d=dday(r.closing);
-  return [`[${r.name||'우리 집'} 입주 자금] ${md(r.asOf)} 기준`,
-  r.closing?`잔금까지 ${d}일 (${r.closing.replace(/-/g,'.')})`:'잔금일 미정',
-  `마련: ${man(r.P+r.conf)} / ${man(r.T)} (예정 ${man(r.plan)} 별도)`,`아직 방법 없음: ${man(r.SH)}`,'',
-  '다가오는 지급',...r.up.map(u=>`- ${u.name} ${man(u.v)} (${u.when})`),...(r.fee?[`- 세금·인테리어 등 ${man(r.fee)}`]:[]),
-  ...(r.changes.length?['','바뀐 점',...r.changes.map(s=>'- '+s)]:[])].join('\n');
+function donut(r,size=140){
+  const seg=[[r.P,'#16181A'],[r.conf,'#0B6B4F'],[r.plan,'#8FC1AE'],[r.rev,'#E0C48A']];let off=0;
+  const arcs=seg.map(([v,col])=>{const L=r.T?v/r.T*CIRC:0;const o=off;off+=L;return L>0?`<circle cx="70" cy="70" r="54" stroke="${col}" stroke-dasharray="${L.toFixed(2)} ${CIRC}" stroke-dashoffset="${(-o).toFixed(2)}"></circle>`:''}).join('');
+  return `<svg width="${size}" height="${size}" viewBox="0 0 140 140" aria-hidden="true"><g transform="rotate(-90 70 70)" fill="none" stroke-width="18"><circle cx="70" cy="70" r="54" stroke="#F1D9D4"></circle>${arcs}</g></svg>`;
+}
+function vReportCard(r,showDiff){
+  const d=dday(r.closing),pc=Math.round(r.pct*100),df=showDiff&&r.diff,tot=r.bar.reduce((t,b)=>t+b.v,0)||1;
+  const leg=[['#16181A','지급 완료',r.P],['#0B6B4F','확정',r.conf],['#8FC1AE','들어올 예정',r.plan],...(r.rev?[['#E0C48A','검토 중',r.rev]]:[])];
+  const n=r.ev.length||1,flagL=r.flag<0?96:Math.max(r.flag/n*100,3);
+  return `<article class="card ig" id="rcard">
+  <div class="row" style="align-items:flex-start"><div><div style="font-size:12px;font-weight:700;letter-spacing:.06em">${esc(r.name||'우리 집')} 입주 자금</div><div class="hint">${md(r.asOf)} 기준</div></div>
+  <div class="dbox"><div>잔금까지</div><b class="n">${d==null?'미정':d>=0?'D-'+d:'완료'}</b></div></div>
+  ${df?`<div class="diff"><div class="dt">지난 공유(${md(df.since)}) 이후</div><div class="dl"><span>부족한 돈</span><s>${man(df.from)}</s><span>→</span><b class="red">${man(df.to)}</b><span class="${df.to<=df.from?'green':'red'}" style="font-size:12px;font-weight:700">${df.to<=df.from?'▼':'▲'}${man(Math.abs(df.from-df.to))}</span></div>${df.lines.map(([k,t])=>`<div class="dx"><b class="${k==='−'?'red':'green'}">${k}</b> ${esc(t)}</div>`).join('')}</div>`:''}
+  <div class="dn"><div class="dwrap">${donut(r)}<div class="dc"><b class="n">${pc}%</b><span>마련 계획</span>${df&&df.pp?`<i class="n ${df.pp>0?'green':'red'}">${df.pp>0?'▲':'▼'}${Math.abs(df.pp)}%p</i>`:''}</div></div>
+  <div class="lg">${leg.map(([c,l,v])=>`<div><span><i style="background:${c}"></i>${l}</span><b>${man(v)}</b></div>`).join('')}<div class="red" style="border-top:1px solid var(--line);padding-top:8px"><span><i style="background:#F1D9D4;outline:1px solid #B8321F"></i>아직 부족</span><b>${man(r.SH)}</b></div></div></div>
+  <div class="hint" style="text-align:center;margin-top:8px">필요한 돈 <b style="color:var(--ink)">${man(r.T)} 원</b> 중</div>
+  ${r.ev.length?`<div class="blk"><div class="cap">언제 얼마를 내나</div><div class="tlx"><div class="ln0"></div>${r.flag>=0?`<div class="flag" style="left:${flagL}%"><span>오늘</span><i></i></div>`:''}
+  <div class="evs" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${r.ev.map(e=>`<div class="${e.paid?'pd':''}"><i class="${e.due===r.closing?'big':''} ${!e.due?'und':''}"></i><em class="${e.due?'n':'amber'}">${e.when}</em><span>${esc(e.label)}</span><b>${man(e.v).replace(' ','<br>')}</b>${e.tags.map(t=>`<u>${esc(t)}</u>`).join('')}</div>`).join('')}</div></div></div>`:''}
+  <div class="blk"><div class="cap">돈이 어디서 오나</div><div class="sbar">${r.bar.filter(b=>b.v>0).map(b=>{const w=b.v/tot*100;return `<div style="width:${w}%;background:${b.col};color:${b.ink}">${esc(barLab(b,w/100*328))}</div>`}).join('')}</div>
+  <div class="sleg">${r.bar.filter(b=>b.v>0&&barLab(b,b.v/tot*328)!==`${b.label} ${man(b.v)}`).map(b=>`<span><i style="background:${b.col}"></i>${esc(b.label)} ${man(b.v)}</span>`).join('')}</div>
+  ${r.src.review.length?`<div class="tags">${r.src.review.map(n=>`<span>검토 중: ${esc(n)}</span>`).join('')}</div>`:''}
+  ${r.temps.map(t=>`<div class="tmp"><div><b>잠깐 빌리는 돈 · ${esc(t.name)} ${man(t.v)}</b><div class="hint">${t.use?t.use+' 쓰고':'쓰고'} → ${t.rep||'상환일 미정'}${t.by?' '+esc(t.by)+'로':''} 갚아요</div></div><span>임시</span></div>`).join('')}</div>
+  ${r.next?`<div class="nx"><div>다음 지급</div><div class="row"><b>${esc(r.next.name)} ${man(r.next.v)}</b><span>${esc(r.next.when)}</span></div><p style="color:${r.next.ok?'#9FE0C6':'#FFB3A6'}">${esc(r.next.msg)}</p></div>`:''}
+  <div class="foot">입주장부 · 매매가 ${man(S.settings.price)}</div></article>`;
+}
+function reportText(r,showDiff){
+  const d=dday(r.closing),df=showDiff&&r.diff;
+  return [`[${r.name||'우리 집'} 입주 자금] ${md(r.asOf)} 기준`,r.closing?`잔금까지 ${d}일 (${r.closing.replace(/-/g,'.')})`:'잔금일 미정',
+  `마련 계획 ${Math.round(r.pct*100)}% · 필요한 돈 ${man(r.T)}`,`- 지급 완료 ${man(r.P)} / 확정 ${man(r.conf)} / 예정 ${man(r.plan)}`,`- 아직 부족 ${man(r.SH)}`,
+  ...(df?['',`지난 공유 이후: 부족 ${man(df.from)} → ${man(df.to)}`,...df.lines.map(([k,t])=>`${k} ${t}`)]:[]),
+  '','다가오는 지급',...r.ev.filter(e=>!e.paid).map(e=>`- ${e.when} ${e.full} ${man(e.unpaid)}`),
+  ...(r.temps.length?['',...r.temps.map(t=>`임시: ${t.name} ${man(t.v)} → ${t.rep||'상환일 미정'} 상환`)]:[])].join('\n');
 }
 function vReport(c){
-  const r=buildReport(c);
-  return `<div class="rpwrap">${vReportCard(r)}
+  const r=info(c),sd=S.settings.showDiff!==false;
+  return `<div class="rpwrap">${r.diff?`<label class="toggle" style="justify-content:space-between"><span style="font-weight:600">바뀐 점 표시</span><input type="checkbox" id="sdiff" ${sd?'checked':''}></label>`:''}
+  ${vReportCard(r,sd)}
   <div class="grid2"><button class="btn pri" data-act="png">이미지 공유</button><button class="btn" data-act="copytxt">문구 공유</button></div>
-  <p class="hint" style="margin-top:10px;line-height:1.6">공유를 누르면 카톡 등 원하는 앱을 골라 아내분께 보낼 수 있어요. '바뀐 점'은 지난 공유 이후 기록이에요.${S.settings.lastReportAt?` 마지막 공유 ${fd(S.settings.lastReportAt)}.`:''}</p></div>`;
+  <p class="hint" style="margin-top:10px;line-height:1.6">${r.diff?`지난 공유 ${md(S.settings.lastReport.asOf)} 기준과 비교해요.`:'첫 공유예요. 다음 공유부터 바뀐 점을 보여줘요.'} 공유하면 지금 숫자가 다음 비교 기준이 돼요.</p></div>`;
 }
 
 /* ---------- 설정 ---------- */
@@ -329,7 +427,7 @@ function editItem(id,cat){
   const isNew=!id;
   openSheet(`<div class="row"><h2>${isNew?'항목 추가':'항목 수정'}</h2><button class="hbtn" data-x>닫기</button></div>
   <label class="f"><span>항목명</span><input id="eName" value="${esc(it.name)}"></label>
-  <label class="f"><span>분류</span><select id="eCat">${Object.entries(CATS).map(([k,v])=>`<option value="${k}" ${it.cat===k?'selected':''}>${v}</option>`).join('')}</select></label>
+  <label class="f"><span>분류</span><select id="eCat">${Object.entries(CATS).filter(([k])=>k!=='repay').map(([k,v])=>`<option value="${k}" ${it.cat===k?'selected':''}>${v}</option>`).join('')}</select></label>
   ${it.auto!==undefined&&it.cat==='fee'&&(it.auto||it.name.includes('취득세'))?`<label class="toggle"><input type="checkbox" id="eAuto" ${it.auto?'checked':''}>매매가로 자동 계산 (현재 ${won(tax().total)})</label>`:''}
   ${moneyField('eAmt','예정 금액',it.auto?tax().total:it.amount)}
   <div class="row" style="align-items:flex-end;gap:8px"><div style="flex:1">${moneyField('ePaid','지급한 금액',it.paid)}</div><button class="btn" style="margin-bottom:22px" data-full>전액</button></div>
@@ -351,23 +449,40 @@ function editItem(id,cat){
   });
 }
 function editSrc(id){
-  const s=id?S.sources.find(x=>x.id===id):{id:uid(),name:'',amount:0,deduct:0,deductNote:'',status:'planned',date:'',memo:''};const isNew=!id;let st=s.status;
+  const s=id?S.sources.find(x=>x.id===id):{id:uid(),name:'',kind:'normal',amount:0,deduct:0,deductNote:'',status:'planned',date:'',memo:'',limit:0,rate:0,repayDate:'',repaySrcId:'',repaid:false};
+  if(!s)return;const isNew=!id;let st=s.status,kind=s.kind||'normal';
+  const others=S.sources.filter(x=>x.id!==s.id&&x.kind!=='temp');
   openSheet(`<div class="row"><h2>${isNew?'재원 추가':'재원 수정'}</h2><button class="hbtn" data-x>닫기</button></div>
-  <label class="f"><span>이름</span><input id="rName" value="${esc(s.name)}" placeholder="예: 주택담보대출"></label>
+  <div class="f"><span>유형</span><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-kind="normal" aria-pressed="${kind!=='temp'}">일반 재원</button><button data-kind="temp" aria-pressed="${kind==='temp'}">임시자금 (마통 등)</button></div></div>
+  <label class="f"><span>이름</span><input id="rName" value="${esc(s.name)}" placeholder="예: 주택담보대출 / 마이너스통장"></label>
   <div class="f"><span>상태</span><div class="seg">${Object.entries(ST).map(([k,v])=>`<button data-st="${k}" aria-pressed="${st===k}">${v}</button>`).join('')}</div></div>
-  ${moneyField('rAmt','금액',s.amount)}
+  ${moneyField('rAmt','금액 (임시자금은 쓸 금액)',s.amount)}
+  <div id="kN">
   ${moneyField('rDed','차감 (상환·수수료 등)',s.deduct)}
   <label class="f"><span>차감 사유</span><input id="rDn" value="${esc(s.deductNote)}" placeholder="예: 전세자금대출 상환"></label>
-  <label class="f"><span>들어오는 날</span><input type="date" id="rDate" value="${esc(s.date)}"></label>
+  </div>
+  <label class="f"><span id="rDateL">들어오는 날</span><input type="date" id="rDate" value="${esc(s.date)}"></label>
+  <div id="kT">
+  ${moneyField('rLim','한도',s.limit)}
+  <label class="f"><span>금리 (연 %)</span><input id="rRate" inputmode="decimal" value="${s.rate||''}" placeholder="예: 5.5"></label>
+  <label class="f"><span>갚는 날</span><input type="date" id="rRep" value="${esc(s.repayDate)}"></label>
+  <label class="f"><span>무엇으로 갚나</span><select id="rRs"><option value="">아직 미정</option>${others.map(o=>`<option value="${o.id}" ${s.repaySrcId===o.id?'selected':''}>${esc(o.name)}</option>`).join('')}</select><div class="help">고른 재원이 상환 항목에 자동 배정돼요</div></label>
+  <label class="toggle"><input type="checkbox" id="rDone" ${s.repaid?'checked':''}>상환 완료</label>
+  </div>
   <label class="f"><span>메모 (금리·한도·조건)</span><textarea id="rMemo" rows="2">${esc(s.memo)}</textarea></label>
   <button class="btn pri" style="width:100%;margin-top:12px" data-save>저장</button>
   ${isNew?'':'<button class="btn danger" style="width:100%;margin-top:8px" data-del>삭제</button>'}`,()=>{
     wireMoney();$('[data-x]').onclick=closeSheet;
+    const sync=()=>{$('#kT').style.display=kind==='temp'?'':'none';$('#kN').style.display=kind==='temp'?'none':'';$('#rDateL').textContent=kind==='temp'?'쓰는 날':'들어오는 날'};sync();
+    document.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{kind=b.dataset.kind;document.querySelectorAll('[data-kind]').forEach(x=>x.setAttribute('aria-pressed',x===b));sync()});
     document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{st=b.dataset.st;document.querySelectorAll('[data-st]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
-    $('[data-save]').onclick=()=>{const n={...s,name:$('#rName').value.trim()||'(이름 없음)',status:st,amount:num($('#rAmt').value),deduct:num($('#rDed').value),deductNote:$('#rDn').value.trim(),date:$('#rDate').value,memo:$('#rMemo').value.trim()};
-      const msgs=[];if(isNew)msgs.push(`${n.name} 재원 추가 (${ST[st]})`);else{if(n.status!==s.status)msgs.push(`${n.name} ${ST[s.status]} → ${ST[n.status]}`);if(net(n)!==net(s))msgs.push(`${n.name} ${man(net(s))} → ${man(net(n))}`)}
-      if(isNew)S.sources.push(n);else S.sources[S.sources.findIndex(x=>x.id===s.id)]=n;closeSheet();commit(msgs.join(', '))};
-    const del=$('[data-del]');del&&(del.onclick=()=>confirmIn(del,'한 번 더 누르면 삭제 (배정도 지워져요)',()=>{S.sources=S.sources.filter(x=>x.id!==s.id);S.allocs=S.allocs.filter(x=>x.srcId!==s.id);closeSheet();commit(`${s.name} 재원 삭제`)}));
+    $('[data-save]').onclick=()=>{const T=kind==='temp';const n={...s,kind,name:$('#rName').value.trim()||'(이름 없음)',status:st,amount:num($('#rAmt').value),deduct:T?0:num($('#rDed').value),deductNote:T?'':$('#rDn').value.trim(),date:$('#rDate').value,memo:$('#rMemo').value.trim(),
+        limit:T?num($('#rLim').value):0,rate:T?(parseFloat($('#rRate').value)||0):0,repayDate:T?$('#rRep').value:'',repaySrcId:T?$('#rRs').value:'',repaid:T?$('#rDone').checked:false};
+      const msgs=[];if(isNew)msgs.push(`${n.name} ${T?'임시자금':'재원'} 추가 (${ST[st]})`);else{if(n.status!==s.status)msgs.push(`${n.name} ${ST[s.status]} → ${ST[n.status]}`);if(net(n)!==net(s))msgs.push(`${n.name} ${man(net(s))} → ${man(net(n))}`);if(n.repaid&&!s.repaid)msgs.push(`${n.name} 상환 완료`)}
+      if(T&&n.limit&&n.amount>n.limit)toast('한도보다 많이 쓰는 걸로 입력됐어요');
+      if(isNew)S.sources.push(n);else S.sources[S.sources.findIndex(x=>x.id===s.id)]=n;
+      closeSheet();commit(msgs.join(', '))};
+    const del=$('[data-del]');del&&(del.onclick=()=>confirmIn(del,'한 번 더 누르면 삭제 (배정도 지워져요)',()=>{S.sources=S.sources.filter(x=>x.id!==s.id);S.sources.forEach(x=>{if(x.repaySrcId===s.id)x.repaySrcId=''});S.allocs=S.allocs.filter(x=>x.srcId!==s.id);closeSheet();commit(`${s.name} 재원 삭제`)}));
   });
 }
 function editAlloc(itemId){
@@ -390,32 +505,57 @@ function editAlloc(itemId){
 }
 
 /* ---------- 이미지 ---------- */
-async function makePng(r){
+async function makePng(r,sd){
   try{await document.fonts.ready}catch(e){}
-  const W=412,s=2,cv=document.createElement('canvas'),lines=[];
-  const F='"IBM Plex Sans KR", sans-serif';let y=28;
-  const L=(t,o={})=>{lines.push({t,y,...o});y+=o.h||22};
-  L(`${r.name||'우리 집'} 입주 자금 · ${md(r.asOf)} 기준`,{f:`700 12px ${F}`,c:'#5b6168',h:34});
-  L(r.closing?`잔금까지 ${dday(r.closing)}일 남았어요`:'잔금일 미정',{f:`700 26px ${F}`,h:30});
-  if(r.closing)L(`잔금일 ${r.closing.replace(/-/g,'.')} (바뀔 수 있음)`,{f:`400 13px ${F}`,c:'#5b6168',h:34});
-  L('마련한 돈',{f:`400 13px ${F}`,right:`${man(r.P+r.conf)} / ${man(r.T)} 원`,rc:'#0b6b4f',rf:`700 15px ${F}`,h:22});
-  L('',{bar:true,h:26});
-  L('들어올 예정',{f:`400 13px ${F}`,c:'#5b6168',right:man(r.plan),h:20});
-  if(r.rev)L('검토 중',{f:`400 13px ${F}`,c:'#5b6168',right:man(r.rev),h:20});
-  L('아직 방법 없음',{f:`400 13px ${F}`,c:'#5b6168',right:man(r.SH),rc:'#b8321f',rf:`700 14px ${F}`,h:34});
-  L('다가오는 지급',{f:`700 12px ${F}`,c:'#5b6168',h:24,rule:true});
-  r.up.forEach(u=>L(`${u.name} · ${u.when}`,{f:`400 14px ${F}`,right:man(u.v),rf:`700 14px ${F}`}));
-  if(r.fee)L('세금·인테리어 등',{f:`400 14px ${F}`,right:man(r.fee),rf:`700 14px ${F}`});
-  y+=10;L('돈 마련 계획',{f:`700 12px ${F}`,c:'#5b6168',h:24,rule:true});
-  Object.entries(r.src).filter(([,v])=>v.length).forEach(([k,v])=>L(`${ST[k]}  ${v.join(', ')}`,{f:`400 13px ${F}`,c:k==='review'?'#8a5a00':k==='confirmed'?'#0b6b4f':'#16181a'}));
-  if(r.changes.length){y+=10;L('지난 공유 이후 바뀐 점',{f:`700 12px ${F}`,c:'#5b6168',h:24,rule:true});r.changes.forEach(t=>L('· '+t,{f:`400 13px ${F}`}))}
-  const H=y+20;cv.width=W*s;cv.height=H*s;const x=cv.getContext('2d');x.scale(s,s);x.fillStyle='#fff';x.fillRect(0,0,W,H);x.strokeStyle='#16181a';x.strokeRect(10.5,10.5,W-21,H-21);
-  const P=28,R=W-28;
-  lines.forEach(l=>{if(l.rule){x.fillStyle='#e3e5e8';x.fillRect(P,l.y-16,R-P,1)}
-    if(l.bar){const bw=R-P,seg=[[r.P,'#16181a'],[r.conf,'#0b6b4f'],[r.plan,'#8fc1ae'],[r.rev,'#e0c48a']];let bx=P;x.fillStyle='#f6f7f8';x.fillRect(P,l.y-12,bw,12);seg.forEach(([v,c])=>{const w=r.T?v/r.T*bw:0;x.fillStyle=c;x.fillRect(bx,l.y-12,w,12);bx+=w});x.strokeRect(P+.5,l.y-12.5,bw-1,13);return}
-    x.font=l.f;x.fillStyle=l.c||'#16181a';x.textAlign='left';x.fillText(l.t,P,l.y,l.right?R-P-130:R-P);
-    if(l.right){x.font=l.rf||l.f;x.fillStyle=l.rc||'#16181a';x.textAlign='right';x.fillText(l.right,R,l.y)}});
-  return new Promise(res=>cv.toBlob(res,'image/png'));
+  const W=412,SC=2,F='"IBM Plex Sans KR", sans-serif',M='"IBM Plex Mono", monospace';
+  const cv=document.createElement('canvas');cv.width=W*SC;cv.height=1800*SC;const x=cv.getContext('2d');x.scale(SC,SC);
+  x.fillStyle='#fff';x.fillRect(0,0,W,1800);
+  const L=30,R=W-30;let y=36;
+  const T=(t,X,Y,f,c='#16181A',al='left')=>{x.font=f;x.fillStyle=c;x.textAlign=al;x.fillText(t,X,Y)};
+  const rule=()=>{x.fillStyle='#E3E5E8';x.fillRect(L,y,R-L,1)};
+  T(`${r.name||'우리 집'} 입주 자금`,L,y,`700 12px ${F}`);T(`${md(r.asOf)} 기준`,L,y+17,`400 12px ${F}`,'#5B6168');
+  const d=dday(r.closing),dtxt=d==null?'미정':d>=0?'D-'+d:'완료';x.font=`600 22px ${M}`;const dw=Math.max(x.measureText(dtxt).width+20,72);
+  x.strokeStyle='#16181A';x.lineWidth=2;x.strokeRect(R-dw,y-14,dw,46);T('잔금까지',R-dw/2,y,`600 10px ${F}`,'#5B6168','center');T(dtxt,R-dw/2,y+24,`600 22px ${M}`,'#16181A','center');
+  y+=48;
+  const df=sd&&r.diff;
+  if(df){const h=62+df.lines.length*17;x.strokeStyle='#0B6B4F';x.lineWidth=1.5;x.strokeRect(L,y,R-L,h);let yy=y+20;T(`지난 공유(${md(df.since)}) 이후`,L+14,yy,`700 11px ${F}`,'#0B6B4F');yy+=24;
+    let xx=L+14;const put=(t,f,c,st)=>{x.font=f;const w=x.measureText(t).width;T(t,xx,yy,f,c);if(st){x.fillStyle=c;x.fillRect(xx,yy-5,w,1)}xx+=w+8};
+    put('부족한 돈',`400 13px ${F}`,'#16181A');put(man(df.from),`400 14px ${F}`,'#8A9097',true);put('→',`400 14px ${F}`,'#16181A');put(man(df.to),`700 18px ${F}`,'#B8321F');put(`${df.to<=df.from?'▼':'▲'}${man(Math.abs(df.from-df.to))}`,`700 12px ${F}`,df.to<=df.from?'#0B6B4F':'#B8321F');
+    yy+=8;df.lines.forEach(([k,t])=>{yy+=17;T(k,L+14,yy,`700 12px ${F}`,k==='−'?'#B8321F':'#0B6B4F');T(t,L+28,yy,`400 12px ${F}`)});y+=h+18}
+  else y+=6;
+  const cx=L+70,cy=y+70;x.lineWidth=18;x.strokeStyle='#F1D9D4';x.beginPath();x.arc(cx,cy,54,0,Math.PI*2);x.stroke();
+  let a0=-Math.PI/2;[[r.P,'#16181A'],[r.conf,'#0B6B4F'],[r.plan,'#8FC1AE'],[r.rev,'#E0C48A']].forEach(([v,c])=>{if(!r.T||v<=0)return;const a1=a0+v/r.T*Math.PI*2;x.strokeStyle=c;x.beginPath();x.arc(cx,cy,54,a0,a1);x.stroke();a0=a1});
+  T(Math.round(r.pct*100)+'%',cx,cy+6,`600 30px ${M}`,'#16181A','center');T('마련 계획',cx,cy+24,`400 11px ${F}`,'#5B6168','center');
+  if(df&&df.pp)T(`${df.pp>0?'▲':'▼'}${Math.abs(df.pp)}%p`,cx,cy+38,`600 10px ${M}`,df.pp>0?'#0B6B4F':'#B8321F','center');
+  const lx=L+158,leg=[['#16181A','지급 완료',r.P],['#0B6B4F','확정',r.conf],['#8FC1AE','들어올 예정',r.plan],...(r.rev?[['#E0C48A','검토 중',r.rev]]:[])];
+  let ly=cy-(leg.length*21+26)/2+12;
+  leg.forEach(([c,l,v])=>{x.fillStyle=c;x.fillRect(lx,ly-9,10,10);T(l,lx+16,ly,`400 12px ${F}`);T(man(v),R,ly,`700 12px ${F}`,'#16181A','right');ly+=21});
+  x.fillStyle='#E3E5E8';x.fillRect(lx,ly-10,R-lx,1);ly+=6;x.fillStyle='#F1D9D4';x.fillRect(lx,ly-9,10,10);x.strokeStyle='#B8321F';x.lineWidth=1;x.strokeRect(lx+.5,ly-8.5,9,9);
+  T('아직 부족',lx+16,ly,`400 12px ${F}`,'#B8321F');T(man(r.SH),R,ly,`700 12px ${F}`,'#B8321F','right');
+  y+=160;T(`필요한 돈 ${man(r.T)} 원 중`,W/2,y,`400 12px ${F}`,'#5B6168','center');y+=22;
+  if(r.ev.length){rule();y+=24;T('언제 얼마를 내나',L,y,`700 12px ${F}`,'#5B6168');y+=44;
+    const n=r.ev.length,cw=(R-L)/n;x.fillStyle='#16181A';x.fillRect(L+cw/2,y-1,(R-L)-cw,2);
+    if(r.flag>=0){const fx=r.flag===0?L+8:L+cw*r.flag;x.fillStyle='#B8321F';x.fillRect(fx-0.5,y-22,1,14);x.font=`700 10px ${F}`;const fw=x.measureText('오늘').width+10;x.fillRect(fx-fw/2,y-36,fw,15);T('오늘',fx,y-25,`700 10px ${F}`,'#fff','center')}
+    let maxY=y;
+    r.ev.forEach((e,k)=>{const ex=L+cw*k+cw/2,big=e.due===r.closing,rad=big?11:8;x.beginPath();x.arc(ex,y,rad-1,0,Math.PI*2);x.fillStyle=e.paid?'#16181A':'#fff';x.fill();x.lineWidth=big?3:2;x.strokeStyle=e.due?'#16181A':'#8A5A00';x.stroke();
+      let yy=y+rad+14;T(e.when,ex,yy,e.due?`400 10px ${M}`:`600 10px ${F}`,e.due?'#5B6168':'#8A5A00','center');yy+=15;T(e.label,ex,yy,`400 11px ${F}`,'#16181A','center');
+      man(e.v).split(' ').forEach(p=>{yy+=16;T(p,ex,yy,`700 12px ${F}`,e.paid?'#8A9097':'#16181A','center');if(e.paid){x.font=`700 12px ${F}`;const w=x.measureText(p).width;x.fillStyle='#8A9097';x.fillRect(ex-w/2,yy-4,w,1)}});
+      e.tags.forEach(t=>{yy+=19;x.font=`400 10px ${F}`;const w=Math.min(x.measureText(t).width+8,cw-4);x.setLineDash([3,2]);x.strokeStyle='#16181A';x.lineWidth=1;x.strokeRect(ex-w/2,yy-11,w,15);x.setLineDash([]);T(t,ex,yy,`400 10px ${F}`,'#16181A','center')});
+      maxY=Math.max(maxY,yy)});
+    y=maxY+24}
+  rule();y+=24;T('돈이 어디서 오나',L,y,`700 12px ${F}`,'#5B6168');y+=12;
+  const bars=r.bar.filter(b=>b.v>0),tot=bars.reduce((t,b)=>t+b.v,0)||1;let bx=L;
+  bars.forEach(b=>{const w=b.v/tot*(R-L);x.fillStyle=b.col;x.fillRect(bx,y,w,34);x.font=`700 12px ${F}`;const full=`${b.label} ${man(b.v)}`,lab=x.measureText(full).width+12<=w?full:x.measureText(man(b.v)).width+12<=w?man(b.v):'';b._f=lab===full;if(lab){x.save();x.beginPath();x.rect(bx,y,w,34);x.clip();T(lab,bx+6,y+22,`700 12px ${F}`,b.ink);x.restore()}bx+=w});
+  x.strokeStyle='#16181A';x.lineWidth=1;x.strokeRect(L+.5,y+.5,R-L-1,33);y+=34;
+  const small=bars.filter(b=>!b._f);if(small.length){let sx=L;y+=18;small.forEach(b=>{const t=`${b.label} ${man(b.v)}`;x.font=`400 11px ${F}`;const w=x.measureText(t).width+22;if(sx+w>R){sx=L;y+=17}x.fillStyle=b.col;x.fillRect(sx,y-9,10,10);T(t,sx+15,y,`400 11px ${F}`,'#5B6168');sx+=w})}
+  if(r.src.review.length){y+=22;T('검토 중: '+r.src.review.join(', '),L,y,`400 11px ${F}`,'#8A5A00')}
+  r.temps.forEach(t=>{y+=14;x.setLineDash([4,3]);x.strokeStyle='#16181A';x.strokeRect(L+.5,y+.5,R-L-1,50);x.setLineDash([]);T(`잠깐 빌리는 돈 · ${t.name} ${man(t.v)}`,L+12,y+21,`700 12px ${F}`);T(`${t.use?t.use+' 쓰고':'쓰고'} → ${t.rep||'상환일 미정'}${t.by?' '+t.by+'로':''} 갚아요`,L+12,y+38,`400 11px ${F}`,'#5B6168');y+=50});
+  y+=20;
+  if(r.next){x.fillStyle='#16181A';x.fillRect(L,y,R-L,74);T('다음 지급',L+16,y+20,`600 11px ${F}`,'#B9BCC0');T(`${r.next.name} ${man(r.next.v)}`,L+16,y+42,`700 15px ${F}`,'#fff');T(r.next.when,R-16,y+42,`400 12px ${F}`,'#fff','right');T(r.next.msg,L+16,y+61,`400 12px ${F}`,r.next.ok?'#9FE0C6':'#FFB3A6');y+=74}
+  y+=26;T(`입주장부 · 매매가 ${man(S.settings.price)}`,W/2,y,`400 10px ${F}`,'#8A9097','center');y+=20;
+  x.strokeStyle='#16181A';x.lineWidth=1;x.strokeRect(10.5,10.5,W-21,y-11);
+  const H=y+10,out=document.createElement('canvas');out.width=W*SC;out.height=H*SC;out.getContext('2d').drawImage(cv,0,0);
+  return new Promise(res=>out.toBlob(res,'image/png'));
 }
 
 /* ---------- 렌더 ---------- */
@@ -430,27 +570,28 @@ function render(){
   $('#main').innerHTML=route==='ledger'?vLedger(c):route==='funding'?vFunding(c):route==='report'?vReport(c):route==='setup'?vSetup():vHome(c);
   if(route==='setup'){const p=$('#sPrice');p.addEventListener('input',()=>{const v=num(p.value);p.value=v?won(v):'';p.parentElement.querySelector('[data-man]').textContent=man(v)+' 원'});
     $('#imp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d.items||!d.sources)throw 0;S=d;commit('백업에서 불러옴');toast('불러왔어요')}catch(err){toast('입주장부 백업 파일이 아니에요')}})}
+  const sdf=$('#sdiff');sdf&&sdf.addEventListener('change',()=>{S.settings.showDiff=sdf.checked;persist();render()});
   const ir=$('#incR');ir&&ir.addEventListener('change',()=>{incReview=ir.checked;render()});
 }
 
 /* ---------- 이벤트 ---------- */
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-edit],[data-add],[data-src],[data-addsrc],[data-alloc],[data-filter],[data-act],[data-go]');if(!t||readOnly)return;
-  if(t.dataset.edit)editItem(t.dataset.edit);
+  if(t.dataset.edit){const id=t.dataset.edit;if(/^(rp|int)_/.test(id))editSrc(id.replace(/^(rp|int)_/,''));else editItem(id)}
   else if(t.dataset.add)editItem(null,t.dataset.add);
   else if(t.dataset.src)editSrc(t.dataset.src);
   else if(t.dataset.addsrc)editSrc(null);
-  else if(t.dataset.alloc)editAlloc(t.dataset.alloc);
+  else if(t.dataset.alloc){const id=t.dataset.alloc;if(/^rp_/.test(id))editSrc(id.slice(3));else editAlloc(id)}
   else if(t.dataset.filter){filter=t.dataset.filter;render()}
   else if(t.dataset.go){location.hash=route==='setup'?'home':'setup'}
-  else{const a=t.dataset.act,r=S&&buildReport(calc());
+  else{const a=t.dataset.act,r=S&&info(calc()),sd=S&&S.settings.showDiff!==false;
     if(a==='seed'){S=template();commit('장부 시작')}
     else if(a==='saveSetup'){const n=$('#sName').value.trim(),p=num($('#sPrice').value),o=$('#sOver').checked;const m=[];if(p!==S.settings.price)m.push(`매매가 ${man(p)}`);S.settings={...S.settings,name:n,price:p,over85:o};commit(m.join(', '));toast('저장했어요')}
-    else if(a==='copytxt'){const txt=reportText(r);try{if(navigator.share){await navigator.share({text:txt});markShared();return}}catch(err){if(err&&err.name==='AbortError')return}
-      try{await navigator.clipboard.writeText(txt);markShared();toast('복사했어요. 카톡에 붙여넣으세요')}catch(err){toast('복사가 막혔어요')}}
-    else if(a==='png'){const blob=await makePng(r),name=`입주자금_${r.asOf}.png`,file=new File([blob],name,{type:'image/png'});
-      try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'입주 자금 현황'});markShared();return}}catch(err){if(err&&err.name==='AbortError')return}
-      saveFile(blob,name);markShared()}
+    else if(a==='copytxt'){const txt=reportText(r,sd);try{if(navigator.share){await navigator.share({text:txt});markShared(r);return}}catch(err){if(err&&err.name==='AbortError')return}
+      try{await navigator.clipboard.writeText(txt);markShared(r);toast('복사했어요. 카톡에 붙여넣으세요')}catch(err){toast('복사가 막혔어요')}}
+    else if(a==='png'){const blob=await makePng(r,sd),name=`입주자금_${r.asOf}.png`,file=new File([blob],name,{type:'image/png'});
+      try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'입주 자금 현황'});markShared(r);return}}catch(err){if(err&&err.name==='AbortError')return}
+      saveFile(blob,name);markShared(r)}
     else if(a==='export'){saveFile(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}),`입주장부_${today()}.json`)}
     else if(a==='gsave'||a==='gload'){drive(a)}
     else if(a==='reset')confirmIn(t,'한 번 더 누르면 모두 지워요',()=>{S=template();commit('초기화');location.hash='home'});
@@ -459,7 +600,7 @@ document.addEventListener('click',async e=>{
 function onHash(){const h=location.hash.slice(1);route=['home','ledger','funding','report','setup'].includes(h)?h:'home';closeSheet();render();window.scrollTo(0,0)}
 addEventListener('hashchange',onHash);
 
-function markShared(){S.settings.lastReportAt=today();commit()}
+function markShared(r){S.settings.lastReport=r.snap;S.settings.lastReportAt=today();commit('리포트 공유')}
 function saveFile(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
 
 /* ---------- 구글 드라이브 ---------- */
