@@ -254,6 +254,7 @@ function vHome(c){
   <div class="hint">${esc(S.settings.name||'우리 집')} · 매매가 <span class="n">${won(S.settings.price)}</span></div>
   <div class="row" style="align-items:flex-end;margin-top:12px"><div><div style="font-size:13px;font-weight:600">잔금까지</div><div class="n" style="font-size:52px;font-weight:600;line-height:1;margin-top:6px">${d==null?'—':d>=0?'D-'+d:'D+'+(-d)}</div></div>
   <div style="text-align:right"><div class="n" style="font-size:15px;font-weight:500">${c.closing?c.closing.replace(/-/g,'.'):'날짜 미정'}</div><div class="hint">변경 가능</div></div></div></section>
+  ${vStageMini(stageInfo(c))}
   <section class="s"><div class="cap">자금 총괄</div>
   <div style="margin-top:10px">
   <div class="kv"><span>총 소요 (예상)</span><span class="n">${won(c.T)}</span></div>
@@ -390,11 +391,114 @@ function reportText(r,showDiff){
   ...(r.temps.length?['',...r.temps.map(t=>`임시: ${t.name} ${man(t.v)} → ${t.rep||'상환일 미정'} 상환`)]:[])].join('\n');
 }
 function vReport(c){
-  const r=info(c),sd=S.settings.showDiff!==false;
-  return `<div class="rpwrap">${r.diff?`<label class="toggle" style="justify-content:space-between"><span style="font-weight:600">바뀐 점 표시</span><input type="checkbox" id="sdiff" ${sd?'checked':''}></label>`:''}
-  ${vReportCard(r,sd)}
+  const mode=S.settings.reportMode||'stage',sd=S.settings.showDiff!==false;
+  const seg=`<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:14px"><button data-rmode="stage" aria-pressed="${mode==='stage'}">다음 단계</button><button data-rmode="all" aria-pressed="${mode==='all'}">전체</button></div>`;
+  const r=mode==='stage'?stageInfo(c):info(c),has=r&&r.diff;
+  const base=mode==='stage'?(S.settings.lastStage&&r&&S.settings.lastStage.id===r.id?S.settings.lastStage.asOf:''):(S.settings.lastReport||{}).asOf;
+  return `<div class="rpwrap">${seg}${has?`<label class="toggle" style="justify-content:space-between"><span style="font-weight:600">바뀐 점 표시</span><input type="checkbox" id="sdiff" ${sd?'checked':''}></label>`:''}
+  ${mode==='stage'?vStageCard(r,sd):vReportCard(r,sd)}
+  ${mode==='stage'&&r?'<button class="btn" style="width:100%;margin-top:12px" data-act="bal">잔고 기록</button>':''}
   <div class="grid2"><button class="btn pri" data-act="png">이미지 공유</button><button class="btn" data-act="copytxt">문구 공유</button></div>
-  <p class="hint" style="margin-top:10px;line-height:1.6">${r.diff?`지난 공유 ${md(S.settings.lastReport.asOf)} 기준과 비교해요.`:'첫 공유예요. 다음 공유부터 바뀐 점을 보여줘요.'} 공유하면 지금 숫자가 다음 비교 기준이 돼요.</p></div>`;
+  <p class="hint" style="margin-top:10px;line-height:1.6">${base?`지난 공유 ${md(base)} 기준과 비교해요.`:'첫 공유예요. 다음 공유부터 바뀐 점을 보여줘요.'} 공유하면 지금 숫자가 다음 비교 기준이 돼요.</p></div>`;
+}
+
+/* ---------- 단계별 목표 ---------- */
+const lastBal=()=>{const b=(S.balances||[]).slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);return b[b.length-1]||null};
+function stageInfo(c){
+  const houses=c.items.filter(i=>i.cat==='house'&&i.a>0),cur=houses.find(i=>i.unpaid>0);if(!cur)return null;
+  const srcN=id=>S.sources.find(y=>y.id===id);
+  const same=cur.due?c.items.filter(i=>i.cat!=='house'&&i.unpaid>0&&i.due===cur.due):[];
+  const its=[cur,...same],need=its.reduce((t,i)=>t+i.unpaid,0);
+  const ext=[],own=[];its.forEach(i=>i.al.forEach(x=>{const s=srcN(x.srcId);if(!s)return;const e=s.kind==='temp'||!!s.date;(e?ext:own).push({name:s.name,v:Math.min(x.amount,i.unpaid),st:s.status,temp:s.kind==='temp'})}));
+  const merge=a=>Object.values(a.reduce((m,x)=>{(m[x.name]=m[x.name]||{...x,v:0}).v+=x.v;return m},{}));
+  const extM=merge(ext),ownM=merge(own),extSum=extM.reduce((t,x)=>t+x.v,0);
+  const sugg=Math.max(need-extSum,0),target=cur.target>0?cur.target:sugg;
+  const hist=(S.balances||[]).slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);const lb=hist[hist.length-1],bal=lb?lb.v:0,prev=hist[hist.length-2];
+  return {id:cur.id,asOf:today(),name:cur.name,stageNo:houses.indexOf(cur)+1,stages:houses.length,due:cur.due,when:cur.due?md(cur.due):(cur.dueNote||'날짜 미정'),short:cur.due?'':/허가/.test(cur.dueNote||'')?'허가 후':(cur.dueNote||'').length>6||!cur.dueNote?'미정':cur.dueNote,
+    need,extM,ownM,extSum,sugg,target,custom:cur.target>0,bal,balD:lb?lb.d:'',delta:prev?bal-prev.v:null,pct:target?bal/target:0,left:Math.max(target-bal,0),hist:hist.slice(-8),same:same.map(i=>i.name),
+    diff:stageDiff(cur.id,bal,target)};
+}
+function stageDiff(id,bal,target){const p=S.settings.lastStage;if(!p||p.id!==id)return null;return {since:p.asOf,from:p.bal,to:bal,pf:p.target?Math.round(p.bal/p.target*100):0,pt:target?Math.round(bal/target*100):0}}
+function spark(h,target,W=300,H=70){
+  if(h.length<2)return '';const vs=h.map(x=>x.v),mx=Math.max(...vs,target)*1.05||1;
+  const X=i=>8+i*(W-16)/(h.length-1),Y=v=>H-6-(v/mx)*(H-16);
+  const pts=h.map((x,i)=>`${X(i).toFixed(1)},${Y(x.v).toFixed(1)}`).join(' ');
+  return `<svg width="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true" style="display:block;height:${H}px"><line x1="0" x2="${W}" y1="${Y(target)}" y2="${Y(target)}" stroke="#B8321F" stroke-dasharray="4 3" stroke-width="1"></line><polyline points="${pts}" fill="none" stroke="#0B6B4F" stroke-width="2"></polyline>${h.map((x,i)=>`<circle cx="${X(i)}" cy="${Y(x.v)}" r="3" fill="#0B6B4F"></circle>`).join('')}</svg>`;
+}
+function vStageMini(st){
+  if(!st)return '';const p=Math.round(st.pct*100);
+  return `<section class="s" style="border-bottom:1px solid var(--line)"><div class="row"><div class="cap">다음 단계 · ${st.stageNo}/${st.stages}</div><span class="hint">${esc(st.when)}</span></div>
+  <div class="row" style="margin-top:8px;align-items:flex-end"><div><div style="font-size:16px;font-weight:700">${esc(st.name)} 마련</div><div class="hint">목표 현금 <span class="n">${won(st.target)}</span>${st.custom?'':' (추천값)'}</div></div><div class="n" style="font-size:34px;font-weight:600;line-height:1;${p>=100?'color:var(--green)':''}">${p}%</div></div>
+  <div class="bar" style="height:12px"><i style="width:${Math.min(p,100)}%;background:var(--green)"></i><i class="hatch" style="flex:1"></i></div>
+  <div class="row" style="margin-top:8px;font-size:13px"><span>현재 잔고 <b class="n">${won(st.bal)}</b>${st.delta!=null?` <span class="n ${st.delta>=0?'green':'red'}" style="font-size:12px">${st.delta>=0?'▲':'▼'}${man(Math.abs(st.delta))}</span>`:''}</span><span class="${st.left?'red':'green'}">${st.left?'남은 '+man(st.left):'목표 달성'}</span></div>
+  <div class="grid2"><button class="btn pri" data-act="bal">잔고 기록</button><button class="btn" data-edit="${st.id}">목표 수정</button></div>
+  ${st.balD?`<p class="hint" style="margin:8px 0 0">마지막 잔고 기록 ${fd(st.balD)}</p>`:'<p class="hint" style="margin:8px 0 0">통장 합계를 기록하면 달성률이 나와요</p>'}</section>`;
+}
+function editBal(){
+  const h=(S.balances||[]).slice().sort((a,b)=>a.d<b.d?1:-1);
+  openSheet(`<div class="row"><h2>잔고 기록</h2><button class="hbtn" data-x>닫기</button></div>
+  <div class="grid2" style="margin-top:0"><label class="f"><span>날짜</span><input type="date" id="bD" value="${today()}"></label><div>${moneyField('bV','통장 합계',0)}</div></div>
+  <button class="btn pri" style="width:100%;margin-top:12px" data-save>기록</button>
+  ${h.length?`<div style="margin-top:16px;border-top:1px solid var(--ink)">${h.map(x=>`<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)"><span class="n" style="font-size:13px">${fd(x.d)}</span><span style="display:flex;gap:8px;align-items:center"><span class="n">${won(x.v)}</span><button class="hbtn red" data-rmb="${x.id}">지우기</button></span></div>`).join('')}</div>`:''}`,()=>{
+    wireMoney();$('[data-x]').onclick=closeSheet;
+    $('[data-save]').onclick=()=>{const d=$('#bD').value||today(),v=num($('#bV').value);if(!$('#bV').value)return;S.balances=(S.balances||[]).filter(x=>x.d!==d);S.balances.push({id:uid(),d,v});closeSheet();commit(`잔고 ${man(v)} 기록`)};
+    document.querySelectorAll('[data-rmb]').forEach(b=>b.onclick=()=>confirmIn(b,'삭제?',()=>{S.balances=S.balances.filter(x=>x.id!==b.dataset.rmb);commit();editBal()}));
+  });
+}
+function vStageCard(st,sd){
+  if(!st)return `<article class="card ig"><p class="hint">남은 집값 지급이 없어요.</p></article>`;
+  const p=Math.round(st.pct*100),df=sd&&st.diff,L=Math.min(st.pct,1)*CIRC;
+  return `<article class="card ig" id="scard">
+  <div class="row" style="align-items:flex-start"><div><div style="font-size:12px;font-weight:700;letter-spacing:.06em">${esc(S.settings.name||'우리 집')} 입주 자금 · 다음 단계</div><div class="hint">${md(st.asOf)} 기준 · ${st.stageNo}/${st.stages}단계</div></div>
+  <div class="dbox"><div>${st.due?'지급일':'지급 시점'}</div><b style="font-size:${st.due?22:15}px">${st.due?('D-'+Math.max(dday(st.due),0)):esc(st.short)}</b></div></div>
+  <div style="font-size:24px;font-weight:700;margin-top:14px">${esc(st.name)} 마련</div>
+  ${df?`<div class="diff"><div class="dt">지난 공유(${md(df.since)}) 이후</div><div class="dl"><span>잔고</span><s>${man(df.from)}</s><span>→</span><b class="${df.to>=df.from?'green':'red'}">${man(df.to)}</b><span class="${df.to>=df.from?'green':'red'}" style="font-size:12px;font-weight:700">${df.to>=df.from?'▲':'▼'}${man(Math.abs(df.to-df.from))}</span></div><div class="dx">달성률 ${df.pf}% → ${df.pt}%</div></div>`:''}
+  <div class="dn"><div class="dwrap"><svg width="140" height="140" viewBox="0 0 140 140" aria-hidden="true"><g transform="rotate(-90 70 70)" fill="none" stroke-width="18"><circle cx="70" cy="70" r="54" stroke="#F1D9D4"></circle>${L>0?`<circle cx="70" cy="70" r="54" stroke="#0B6B4F" stroke-dasharray="${L.toFixed(2)} ${CIRC}"></circle>`:''}</g></svg><div class="dc"><b class="n">${p}%</b><span>달성</span></div></div>
+  <div class="lg"><div><span>목표 현금</span><b>${man(st.target)}</b></div><div><span><i style="background:#0B6B4F"></i>현재 잔고</span><b>${man(st.bal)}</b></div><div class="${st.left?'red':'green'}" style="border-top:1px solid var(--line);padding-top:8px"><span>${st.left?'남은 금액':'목표 달성'}</span><b>${st.left?man(st.left):'✓'}</b></div></div></div>
+  <div class="blk"><div class="cap">목표는 이렇게 정했어요</div>
+  <div class="ln"><span>${esc(st.name)}${st.same.length?' 외 같은 날 '+st.same.length+'건':''}</span><b>${man(st.need)}</b></div>
+  ${st.extM.map(x=>`<div class="ln"><span class="hint">− ${esc(x.name)}${x.temp?' (임시)':''}로 충당</span><span>${man(x.v)}</span></div>`).join('')}
+  <div class="ln" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><span>${st.custom?'직접 정한 목표':'통장에 있어야 할 돈'}</span><b>${man(st.target)}</b></div></div>
+  ${st.hist.length>1?`<div class="blk"><div class="row"><div class="cap">잔고 추이</div><span class="hint" style="font-size:11px"><span style="color:#B8321F">- - </span>목표</span></div><div style="margin-top:8px">${spark(st.hist,st.target)}</div><div class="row hint" style="font-size:11px"><span>${fd(st.hist[0].d)}</span><span>${fd(st.hist[st.hist.length-1].d)}</span></div></div>`:''}
+  ${st.ownM.length?`<div class="blk"><div class="cap">이 돈으로 채워요</div>${st.ownM.map(x=>`<div style="display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:13px"><span><span class="chip c-${x.st}">${ST[x.st]}</span> ${esc(x.name)}</span><b>${man(x.v)}</b></div>`).join('')}</div>`:''}
+  <div class="foot">입주장부 · 다음 단계 리포트</div></article>`;
+}
+function stageText(st,sd){
+  if(!st)return '남은 집값 지급이 없어요.';const df=sd&&st.diff;
+  return [`[${S.settings.name||'우리 집'} 입주 자금 · 다음 단계] ${md(st.asOf)} 기준`,`${st.name} 마련 (${st.when})`,`달성률 ${Math.round(st.pct*100)}% · 잔고 ${man(st.bal)} / 목표 ${man(st.target)}`,st.left?`남은 금액 ${man(st.left)}`:'목표 달성!',
+   ...(df?['',`지난 공유 이후 잔고 ${man(df.from)} → ${man(df.to)} (달성률 ${df.pf}% → ${df.pt}%)`]:[]),
+   ...(st.extM.length?['',`따로 충당: ${st.extM.map(x=>x.name+' '+man(x.v)).join(', ')}`]:[])].join('\n');
+}
+async function makeStagePng(st,sd){
+  try{await document.fonts.ready}catch(e){}
+  const W=412,SC=2,F='"IBM Plex Sans KR", sans-serif',M='"IBM Plex Mono", monospace';
+  const cv=document.createElement('canvas');cv.width=W*SC;cv.height=1400*SC;const x=cv.getContext('2d');x.scale(SC,SC);x.fillStyle='#fff';x.fillRect(0,0,W,1400);
+  const L=30,R=W-30;let y=36;const T=(t,X,Y,f,c='#16181A',al='left')=>{x.font=f;x.fillStyle=c;x.textAlign=al;x.fillText(t,X,Y)};const rule=()=>{x.fillStyle='#E3E5E8';x.fillRect(L,y,R-L,1)};
+  T(`${S.settings.name||'우리 집'} 입주 자금 · 다음 단계`,L,y,`700 12px ${F}`);T(`${md(st.asOf)} 기준 · ${st.stageNo}/${st.stages}단계`,L,y+17,`400 12px ${F}`,'#5B6168');
+  const dt=st.due?'D-'+Math.max(dday(st.due),0):st.short,df_=st.due?`600 22px ${M}`:`700 14px ${F}`;x.font=df_;const dw=Math.max(x.measureText(dt).width+20,72);
+  x.strokeStyle='#16181A';x.lineWidth=2;x.strokeRect(R-dw,y-14,dw,46);T(st.due?'지급일':'지급 시점',R-dw/2,y,`600 10px ${F}`,'#5B6168','center');T(dt,R-dw/2,y+(st.due?24:22),df_,'#16181A','center');
+  y+=74;T(`${st.name} 마련`,L,y,`700 24px ${F}`);y+=20;
+  const df=sd&&st.diff;if(df){const h=64;x.strokeStyle='#0B6B4F';x.lineWidth=1.5;x.strokeRect(L,y,R-L,h);T(`지난 공유(${md(df.since)}) 이후`,L+14,y+20,`700 11px ${F}`,'#0B6B4F');
+    let xx=L+14,yy=y+44;const put=(t,f,c,s_)=>{x.font=f;const w=x.measureText(t).width;T(t,xx,yy,f,c);if(s_){x.fillStyle=c;x.fillRect(xx,yy-5,w,1)}xx+=w+8};const up=df.to>=df.from,cc=up?'#0B6B4F':'#B8321F';
+    put('잔고',`400 13px ${F}`,'#16181A');put(man(df.from),`400 14px ${F}`,'#8A9097',true);put('→',`400 14px ${F}`);put(man(df.to),`700 17px ${F}`,cc);put(`${up?'▲':'▼'}${man(Math.abs(df.to-df.from))}`,`700 12px ${F}`,cc);put(`(${df.pf}%→${df.pt}%)`,`400 11px ${F}`,'#5B6168');y+=h+18}else y+=6;
+  const cx=L+70,cy=y+70;x.lineWidth=18;x.strokeStyle='#F1D9D4';x.beginPath();x.arc(cx,cy,54,0,Math.PI*2);x.stroke();
+  if(st.pct>0){x.strokeStyle='#0B6B4F';x.beginPath();x.arc(cx,cy,54,-Math.PI/2,-Math.PI/2+Math.min(st.pct,1)*Math.PI*2);x.stroke()}
+  T(Math.round(st.pct*100)+'%',cx,cy+8,`600 30px ${M}`,'#16181A','center');T('달성',cx,cy+26,`400 11px ${F}`,'#5B6168','center');
+  const lx=L+158;let ly=cy-24;T('목표 현금',lx,ly,`400 12px ${F}`);T(man(st.target),R,ly,`700 12px ${F}`,'#16181A','right');ly+=22;x.fillStyle='#0B6B4F';x.fillRect(lx,ly-9,10,10);T('현재 잔고',lx+16,ly,`400 12px ${F}`);T(man(st.bal),R,ly,`700 12px ${F}`,'#16181A','right');ly+=12;x.fillStyle='#E3E5E8';x.fillRect(lx,ly,R-lx,1);ly+=18;
+  T(st.left?'남은 금액':'목표 달성',lx,ly,`400 12px ${F}`,st.left?'#B8321F':'#0B6B4F');T(st.left?man(st.left):'✓',R,ly,`700 13px ${F}`,st.left?'#B8321F':'#0B6B4F','right');
+  y+=162;rule();y+=24;T('목표는 이렇게 정했어요',L,y,`700 12px ${F}`,'#5B6168');y+=24;
+  T(st.name+(st.same.length?` 외 같은 날 ${st.same.length}건`:''),L,y,`400 13px ${F}`);T(man(st.need),R,y,`700 13px ${F}`,'#16181A','right');
+  st.extM.forEach(e=>{y+=20;T(`− ${e.name}${e.temp?' (임시)':''}로 충당`,L,y,`400 12px ${F}`,'#5B6168');T(man(e.v),R,y,`400 12px ${F}`,'#16181A','right')});
+  y+=12;x.fillStyle='#E3E5E8';x.fillRect(L,y,R-L,1);y+=18;T(st.custom?'직접 정한 목표':'통장에 있어야 할 돈',L,y,`400 13px ${F}`);T(man(st.target),R,y,`700 13px ${F}`,'#16181A','right');y+=22;
+  if(st.hist.length>1){rule();y+=24;T('잔고 추이',L,y,`700 12px ${F}`,'#5B6168');T('- - 목표',R,y,`400 11px ${F}`,'#B8321F','right');y+=12;const H=70,w=R-L,vs=st.hist.map(h=>h.v),mx=Math.max(...vs,st.target)*1.05||1;
+    const X=i=>L+8+i*(w-16)/(st.hist.length-1),Y=v=>y+H-6-(v/mx)*(H-16);x.setLineDash([4,3]);x.strokeStyle='#B8321F';x.lineWidth=1;x.beginPath();x.moveTo(L,Y(st.target));x.lineTo(R,Y(st.target));x.stroke();x.setLineDash([]);
+    x.strokeStyle='#0B6B4F';x.lineWidth=2;x.beginPath();st.hist.forEach((h,i)=>i?x.lineTo(X(i),Y(h.v)):x.moveTo(X(i),Y(h.v)));x.stroke();x.fillStyle='#0B6B4F';st.hist.forEach((h,i)=>{x.beginPath();x.arc(X(i),Y(h.v),3,0,Math.PI*2);x.fill()});
+    y+=H+14;T(fd(st.hist[0].d),L,y,`400 11px ${M}`,'#5B6168');T(fd(st.hist[st.hist.length-1].d),R,y,`400 11px ${M}`,'#5B6168','right');y+=14}
+  if(st.ownM.length){y+=8;rule();y+=24;T('이 돈으로 채워요',L,y,`700 12px ${F}`,'#5B6168');st.ownM.forEach(o=>{y+=22;const col={confirmed:'#0B6B4F',planned:'#0B6B4F',review:'#8A5A00'}[o.st];x.font=`700 11px ${F}`;const cw=x.measureText(ST[o.st]).width+10;
+    if(o.st==='confirmed'){x.fillStyle=col;x.fillRect(L,y-12,cw,16);T(ST[o.st],L+5,y,`700 11px ${F}`,'#fff')}else{x.strokeStyle=col;x.lineWidth=1;x.strokeRect(L+.5,y-11.5,cw,15);T(ST[o.st],L+5,y,`700 11px ${F}`,col)}
+    T(o.name,L+cw+8,y,`400 13px ${F}`);T(man(o.v),R,y,`700 13px ${F}`,'#16181A','right')});y+=10}
+  y+=26;T('입주장부 · 다음 단계 리포트',W/2,y,`400 10px ${F}`,'#8A9097','center');y+=20;x.strokeStyle='#16181A';x.lineWidth=1;x.strokeRect(10.5,10.5,W-21,y-11);
+  const Hh=y+10,out=document.createElement('canvas');out.width=W*SC;out.height=Hh*SC;out.getContext('2d').drawImage(cv,0,0);return new Promise(res=>out.toBlob(res,'image/png'));
 }
 
 /* ---------- 설정 ---------- */
@@ -433,6 +537,7 @@ function editItem(id,cat){
   <div class="row" style="align-items:flex-end;gap:8px"><div style="flex:1">${moneyField('ePaid','지급한 금액',it.paid)}</div><button class="btn" style="margin-bottom:22px" data-full>전액</button></div>
   <div class="grid2" style="margin-top:0"><label class="f"><span>지급 예정일</span><input type="date" id="eDue" value="${esc(it.due)}"></label><label class="f"><span>실제 지급일</span><input type="date" id="ePd" value="${esc(it.paidDate)}"></label></div>
   <label class="f"><span>일정 메모</span><input id="eDn" value="${esc(it.dueNote)}" placeholder="예: 토지거래허가 후"></label>
+  ${it.cat==='house'?`<div id="tgtW">${moneyField('eTgt','목표 현금 (그날 통장에 있어야 할 돈)',it.target||0,'· 비우면 추천값')}</div>`:''}
   <label class="f"><span>메모 (업체·계좌·특이사항)</span><textarea id="eMemo" rows="2">${esc(it.memo)}</textarea></label>
   <label class="toggle"><input type="checkbox" id="eEv" ${it.evidence?'checked':''}>양도세 필요경비 증빙 보관</label>
   <button class="btn pri" style="width:100%;margin-top:12px" data-save>저장</button>
@@ -441,7 +546,7 @@ function editItem(id,cat){
     $('[data-x]').onclick=closeSheet;
     $('[data-full]').onclick=()=>{const a=num($('#eAmt').value);$('#ePaid').value=won(a);$('#ePaid').dispatchEvent(new Event('input'));if(!$('#ePd').value)$('#ePd').value=today()};
     $('[data-save]').onclick=()=>{
-      const n={...it,name:$('#eName').value.trim()||'(이름 없음)',cat:$('#eCat').value,auto:auto?auto.checked:false,amount:auto&&auto.checked?0:num($('#eAmt').value),paid:num($('#ePaid').value),due:$('#eDue').value,paidDate:$('#ePd').value,dueNote:$('#eDn').value.trim(),memo:$('#eMemo').value.trim(),evidence:$('#eEv').checked};
+      const n={...it,name:$('#eName').value.trim()||'(이름 없음)',cat:$('#eCat').value,auto:auto?auto.checked:false,amount:auto&&auto.checked?0:num($('#eAmt').value),paid:num($('#ePaid').value),due:$('#eDue').value,paidDate:$('#ePd').value,dueNote:$('#eDn').value.trim(),memo:$('#eMemo').value.trim(),evidence:$('#eEv').checked,target:$('#eTgt')?num($('#eTgt').value):(it.target||0)};
       if(n.paid&&!n.paidDate)n.paidDate=today();
       const msgs=[];if(isNew)msgs.push(`${n.name} 항목 추가`);else{if(amt(n)!==amt(it))msgs.push(`${n.name} 예정 ${man(amt(it))} → ${man(amt(n))}`);if(n.paid!==it.paid)msgs.push(`${n.name} ${man(n.paid)} 지급`);if(n.due!==it.due&&n.due)msgs.push(`${n.name} 날짜 ${fd(n.due)}`)}
       if(isNew)S.items.push(n);else S.items[S.items.findIndex(i=>i.id===it.id)]=n;closeSheet();commit(msgs.join(', '));};
@@ -576,6 +681,7 @@ function render(){
 
 /* ---------- 이벤트 ---------- */
 document.addEventListener('click',async e=>{
+  const rm=e.target.closest('[data-rmode]');if(rm){S.settings.reportMode=rm.dataset.rmode;persist();render();return}
   const t=e.target.closest('[data-edit],[data-add],[data-src],[data-addsrc],[data-alloc],[data-filter],[data-act],[data-go]');if(!t||readOnly)return;
   if(t.dataset.edit){const id=t.dataset.edit;if(/^(rp|int)_/.test(id))editSrc(id.replace(/^(rp|int)_/,''));else editItem(id)}
   else if(t.dataset.add)editItem(null,t.dataset.add);
@@ -584,12 +690,13 @@ document.addEventListener('click',async e=>{
   else if(t.dataset.alloc){const id=t.dataset.alloc;if(/^rp_/.test(id))editSrc(id.slice(3));else editAlloc(id)}
   else if(t.dataset.filter){filter=t.dataset.filter;render()}
   else if(t.dataset.go){location.hash=route==='setup'?'home':'setup'}
-  else{const a=t.dataset.act,r=S&&info(calc()),sd=S&&S.settings.showDiff!==false;
+  else{const a=t.dataset.act,c0=S&&calc(),stg=S&&(S.settings.reportMode||'stage')==='stage'&&route==='report',r=S&&(stg?stageInfo(c0):info(c0)),sd=S&&S.settings.showDiff!==false;
+    if(a==='bal'){editBal();return}
     if(a==='seed'){S=template();commit('장부 시작')}
     else if(a==='saveSetup'){const n=$('#sName').value.trim(),p=num($('#sPrice').value),o=$('#sOver').checked;const m=[];if(p!==S.settings.price)m.push(`매매가 ${man(p)}`);S.settings={...S.settings,name:n,price:p,over85:o};commit(m.join(', '));toast('저장했어요')}
-    else if(a==='copytxt'){const txt=reportText(r,sd);try{if(navigator.share){await navigator.share({text:txt});markShared(r);return}}catch(err){if(err&&err.name==='AbortError')return}
+    else if(a==='copytxt'){const txt=stg?stageText(r,sd):reportText(r,sd);try{if(navigator.share){await navigator.share({text:txt});markShared(r);return}}catch(err){if(err&&err.name==='AbortError')return}
       try{await navigator.clipboard.writeText(txt);markShared(r);toast('복사했어요. 카톡에 붙여넣으세요')}catch(err){toast('복사가 막혔어요')}}
-    else if(a==='png'){const blob=await makePng(r,sd),name=`입주자금_${r.asOf}.png`,file=new File([blob],name,{type:'image/png'});
+    else if(a==='png'){if(stg&&!r){toast('남은 단계가 없어요');return}const blob=stg?await makeStagePng(r,sd):await makePng(r,sd),name=`입주자금_${stg?'다음단계_':''}${r.asOf}.png`,file=new File([blob],name,{type:'image/png'});
       try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'입주 자금 현황'});markShared(r);return}}catch(err){if(err&&err.name==='AbortError')return}
       saveFile(blob,name);markShared(r)}
     else if(a==='export'){saveFile(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}),`입주장부_${today()}.json`)}
@@ -600,7 +707,7 @@ document.addEventListener('click',async e=>{
 function onHash(){const h=location.hash.slice(1);route=['home','ledger','funding','report','setup'].includes(h)?h:'home';closeSheet();render();window.scrollTo(0,0)}
 addEventListener('hashchange',onHash);
 
-function markShared(r){S.settings.lastReport=r.snap;S.settings.lastReportAt=today();commit('리포트 공유')}
+function markShared(r){if(r&&r.snap){S.settings.lastReport=r.snap;S.settings.lastReportAt=today()}else if(r){S.settings.lastStage={id:r.id,asOf:today(),bal:r.bal,target:r.target}}commit('리포트 공유')}
 function saveFile(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
 
 /* ---------- 구글 드라이브 ---------- */
