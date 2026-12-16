@@ -150,6 +150,11 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;marg
 .ig .tmp>span{font-size:11px;font-weight:700;border:1px solid var(--ink);padding:2px 6px;white-space:nowrap}
 .ig .nx{margin-top:20px;background:#16181A;color:#fff;padding:14px 16px}
 .ig .nx>div:first-child{font-size:11px;font-weight:600;opacity:.75}.ig .nx b{font-size:15px}.ig .nx .row span{font-size:12px}.ig .nx p{margin:4px 0 0;font-size:12px}
+.wf{margin-top:12px;font-size:13px}.wf>div{display:flex;justify-content:space-between;gap:10px;padding:4px 0}.wf em{font-style:normal;font-size:11px;color:var(--sub)}
+.wf .eq{border-top:1px solid var(--line);padding-top:6px;font-weight:600}.wf .tot{border-top:3px double var(--ink)}.wf .rv{font-size:11px;color:var(--amber);display:block}
+.mo{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:10px;background:var(--ink);color:var(--onink);padding:12px 14px;font-size:12px}.mo b{font-size:17px}.mo.ok{background:var(--soft);color:var(--green);font-weight:700}
+.sq{display:inline-block;width:8px;height:8px;margin:0 3px 0 6px}
+.pt td,.pt th{font-size:12px}
 .ig .foot{margin-top:14px;font-size:10px;color:var(--mute);text-align:center}
 </style>
 <div id="layer"></div>
@@ -403,100 +408,138 @@ function vReport(c){
 }
 
 /* ---------- 단계별 목표 ---------- */
-const lastBal=()=>{const b=(S.balances||[]).slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);return b[b.length-1]||null};
-function stageInfo(c){
-  const houses=c.items.filter(i=>i.cat==='house'&&i.a>0),cur=houses.find(i=>i.unpaid>0);if(!cur)return null;
+const monthsBetween=(a,b)=>Math.max(Math.round((utc(b)-utc(a))/864e5/30.44),1);
+const ceilMan=v=>Math.ceil(v/1e4)*1e4;
+function stagePlan(c){
   const srcN=id=>S.sources.find(y=>y.id===id);
-  const same=cur.due?c.items.filter(i=>i.cat!=='house'&&i.unpaid>0&&i.due===cur.due):[];
-  const its=[cur,...same],need=its.reduce((t,i)=>t+i.unpaid,0);
-  const ext=[],own=[];its.forEach(i=>i.al.forEach(x=>{const s=srcN(x.srcId);if(!s)return;const e=s.kind==='temp'||!!s.date;(e?ext:own).push({name:s.name,v:Math.min(x.amount,i.unpaid),st:s.status,temp:s.kind==='temp'})}));
-  const merge=a=>Object.values(a.reduce((m,x)=>{(m[x.name]=m[x.name]||{...x,v:0}).v+=x.v;return m},{}));
-  const extM=merge(ext),ownM=merge(own),extSum=extM.reduce((t,x)=>t+x.v,0);
-  const sugg=Math.max(need-extSum,0),target=cur.target>0?cur.target:sugg;
-  const hist=(S.balances||[]).slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);const lb=hist[hist.length-1],bal=lb?lb.v:0,prev=hist[hist.length-2];
-  return {id:cur.id,asOf:today(),name:cur.name,stageNo:houses.indexOf(cur)+1,stages:houses.length,due:cur.due,when:cur.due?md(cur.due):(cur.dueNote||'날짜 미정'),short:cur.due?'':/허가/.test(cur.dueNote||'')?'허가 후':(cur.dueNote||'').length>6||!cur.dueNote?'미정':cur.dueNote,
-    need,extM,ownM,extSum,sugg,target,custom:cur.target>0,bal,balD:lb?lb.d:'',delta:prev?bal-prev.v:null,pct:target?bal/target:0,left:Math.max(target-bal,0),hist:hist.slice(-8),same:same.map(i=>i.name),
-    diff:stageDiff(cur.id,bal,target)};
+  const houses=c.items.filter(i=>i.cat==='house'&&i.a>0&&i.unpaid>0);const used=new Set();
+  const mk=(name,id,its,date,dateNote,isEst)=>{its.forEach(i=>used.add(i.id));
+    const need=its.reduce((t,i)=>t+i.unpaid,0),sec=[],rev=[];
+    its.forEach(i=>i.al.forEach(x=>{const s=srcN(x.srcId);if(!s)return;const v=Math.min(x.amount,i.unpaid);(s.status==='review'?rev:sec).push({name:s.name,v,st:s.status,temp:s.kind==='temp'})}));
+    const merge=a=>Object.values(a.reduce((m,x)=>{(m[x.name]=m[x.name]||{...x,v:0}).v+=x.v;return m},{}));
+    const secM=merge(sec),secured=Math.min(secM.reduce((t,x)=>t+x.v,0),need);
+    return {id,name,date,dateNote,isEst,need,secM,secured,revM:merge(rev),cashNeed:Math.max(need-secured,0),same:its.slice(1).map(i=>i.name)}};
+  const st=houses.map(h=>{const same=h.due?c.items.filter(i=>i.cat!=='house'&&i.unpaid>0&&i.a>0&&i.due===h.due):[];
+    return mk(h.name,h.id,[h,...same],h.due||h.expDate||'',h.due?'':(h.dueNote||''),!h.due&&!!h.expDate)});
+  const rest=c.items.filter(i=>i.cat!=='house'&&i.cat!=='repay'&&i.unpaid>0&&i.a>0&&!used.has(i.id));
+  if(rest.length){const ds=rest.map(i=>i.due).filter(Boolean).sort();st.push(mk('잔금 이후 (취득세·인테리어 등)','rest',rest,ds[ds.length-1]||'','',false))}
+  // 현금 흐름 이어 계산
+  const hist=(S.balances||[]).slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0),lb=hist[hist.length-1];
+  let carry=lb?lb.v:0,start=today();
+  st.forEach((s,k)=>{s.cash=Math.min(carry,s.cashNeed);s.carryIn=carry;s.more=Math.max(s.cashNeed-carry,0);carry=Math.max(carry-s.cashNeed,0);
+    s.start=start;s.months=s.date&&s.date>start?monthsBetween(start,s.date):s.date?1:null;s.monthly=s.months?ceilMan(s.more/s.months):null;
+    s.prog=s.need?(s.secured+s.cash)/s.need:1;s.cashPct=s.cashNeed?s.cash/s.cashNeed:1;if(s.date)start=s.date;});
+  return {stages:st,hist,bal:lb?lb.v:0,balD:lb?lb.d:'',delta:hist.length>1?hist[hist.length-1].v-hist[hist.length-2].v:null};
 }
-function stageDiff(id,bal,target){const p=S.settings.lastStage;if(!p||p.id!==id)return null;return {since:p.asOf,from:p.bal,to:bal,pf:p.target?Math.round(p.bal/p.target*100):0,pt:target?Math.round(bal/target*100):0}}
-function spark(h,target,W=300,H=70){
-  if(h.length<2)return '';const vs=h.map(x=>x.v),mx=Math.max(...vs,target)*1.05||1;
+function stageInfo(c){
+  const p=stagePlan(c),s=p.stages[0];if(!s)return null;
+  const houses=c.items.filter(i=>i.cat==='house'&&i.a>0);
+  return {...s,asOf:today(),stageNo:houses.findIndex(i=>i.id===s.id)+1,stages:houses.length,plan:p.stages,hist:p.hist.slice(-8),bal:p.bal,balD:p.balD,delta:p.delta,
+    when:s.date?(s.isEst?'예상 ':'')+md(s.date):(s.dateNote||'날짜 미정'),diff:stageDiff(s.id,p.bal,s.more,s.prog)};
+}
+function stageDiff(id,bal,more,prog){const p=S.settings.lastStage;if(!p||p.id!==id||p.more==null)return null;return {since:p.asOf,from:p.bal,to:bal,mFrom:p.more,mTo:more,pf:Math.round(p.prog*100),pt:Math.round(prog*100)}}
+const dLab=s=>s.date?`${s.isEst?'예상 ':''}${s.date.slice(2,4)}.${+s.date.slice(5,7)}월`:'미정';
+function spark(h,line,W=300,H=70){
+  if(h.length<2)return '';const vs=h.map(x=>x.v),mx=Math.max(...vs,line)*1.05||1;
   const X=i=>8+i*(W-16)/(h.length-1),Y=v=>H-6-(v/mx)*(H-16);
-  const pts=h.map((x,i)=>`${X(i).toFixed(1)},${Y(x.v).toFixed(1)}`).join(' ');
-  return `<svg width="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true" style="display:block;height:${H}px"><line x1="0" x2="${W}" y1="${Y(target)}" y2="${Y(target)}" stroke="#B8321F" stroke-dasharray="4 3" stroke-width="1"></line><polyline points="${pts}" fill="none" stroke="#0B6B4F" stroke-width="2"></polyline>${h.map((x,i)=>`<circle cx="${X(i)}" cy="${Y(x.v)}" r="3" fill="#0B6B4F"></circle>`).join('')}</svg>`;
+  return `<svg width="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true" style="display:block;height:${H}px"><line x1="0" x2="${W}" y1="${Y(line)}" y2="${Y(line)}" stroke="#B8321F" stroke-dasharray="4 3" stroke-width="1"></line><polyline points="${h.map((x,i)=>`${X(i).toFixed(1)},${Y(x.v).toFixed(1)}`).join(' ')}" fill="none" stroke="#0B6B4F" stroke-width="2"></polyline>${h.map((x,i)=>`<circle cx="${X(i)}" cy="${Y(x.v)}" r="3" fill="#0B6B4F"></circle>`).join('')}</svg>`;
 }
+function flowBar(s,h=14){const n=s.need||1,w=v=>(v/n*100).toFixed(2);
+  return `<div class="bar" style="height:${h}px"><i style="width:${w(s.secured)}%;background:#8FC1AE"></i><i style="width:${w(s.cash)}%;background:var(--green)"></i><i class="hatch" style="flex:1"></i></div>`}
+function waterfall(s){
+  return `<div class="wf"><div><span>필요한 돈${s.same.length?` <em>(같은 날 ${s.same.length}건 포함)</em>`:''}</span><b>${man(s.need)}</b></div>
+  <div><span>− 확보된 돈 <em>${esc(s.secM.map(x=>x.name+(x.temp?'(임시)':'')).join(', ')||'없음')}</em></span><b class="green">${man(s.secured)}</b></div>
+  <div class="eq"><span>= 현금으로 채울 돈</span><b>${man(s.cashNeed)}</b></div>
+  <div><span>− 지금 현금</span><b class="green">${man(s.cash)}</b></div>
+  <div class="eq tot"><span>= 더 모아야 할 돈</span><b class="${s.more?'red':'green'}">${s.more?man(s.more):'0 ✓'}</b></div>
+  ${s.revM.length?`<div class="rv">검토 중이라 아직 미포함: ${esc(s.revM.map(x=>x.name+' '+man(x.v)).join(', '))}</div>`:''}</div>`}
+function monthlyLine(s){
+  if(!s.more)return `<div class="mo ok">이 단계 현금 준비 완료</div>`;
+  if(!s.months)return `<div class="mo">예상 시점을 넣으면 매달 모을 돈이 나와요</div>`;
+  return `<div class="mo"><span>${s.date.slice(0,4)}년 ${+s.date.slice(5,7)}월까지 ${s.months}개월</span><b>매달 ${man(s.monthly)}원</b></div>`}
+function planTable(plan){
+  return `<table class="t pt"><thead><tr><th style="width:34%">단계</th><th style="width:22%">현금 필요</th><th style="width:22%">더 모을 돈</th><th style="width:22%">매달</th></tr></thead><tbody>
+  ${plan.map(s=>`<tr data-edit="${s.id==='rest'?'':s.id}"><td class="nmc">${esc(s.name.replace(' (취득세·인테리어 등)',''))}<div class="sm">${dLab(s)}${s.name.includes('이후')?' · 취득세 등':''}</div></td><td class="n">${man(s.cashNeed)}</td><td class="n ${s.more?'red':'green'}">${s.more?man(s.more):'✓'}</td><td class="n">${s.more?(s.monthly?man(s.monthly):'—'):'—'}</td></tr>`).join('')}</tbody></table>
+  <p class="hint" style="margin-top:6px">앞 단계를 낸 뒤에는 남은 현금부터 이어서 쓴다고 보고 계산해요.</p>`}
 function vStageMini(st){
-  if(!st)return '';const p=Math.round(st.pct*100);
+  if(!st)return '';
   return `<section class="s" style="border-bottom:1px solid var(--line)"><div class="row"><div class="cap">다음 단계 · ${st.stageNo}/${st.stages}</div><span class="hint">${esc(st.when)}</span></div>
-  <div class="row" style="margin-top:8px;align-items:flex-end"><div><div style="font-size:16px;font-weight:700">${esc(st.name)} 마련</div><div class="hint">목표 현금 <span class="n">${won(st.target)}</span>${st.custom?'':' (추천값)'}</div></div><div class="n" style="font-size:34px;font-weight:600;line-height:1;${p>=100?'color:var(--green)':''}">${p}%</div></div>
-  <div class="bar" style="height:12px"><i style="width:${Math.min(p,100)}%;background:var(--green)"></i><i class="hatch" style="flex:1"></i></div>
-  <div class="row" style="margin-top:8px;font-size:13px"><span>현재 잔고 <b class="n">${won(st.bal)}</b>${st.delta!=null?` <span class="n ${st.delta>=0?'green':'red'}" style="font-size:12px">${st.delta>=0?'▲':'▼'}${man(Math.abs(st.delta))}</span>`:''}</span><span class="${st.left?'red':'green'}">${st.left?'남은 '+man(st.left):'목표 달성'}</span></div>
-  <div class="grid2"><button class="btn pri" data-act="bal">잔고 기록</button><button class="btn" data-edit="${st.id}">목표 수정</button></div>
-  ${st.balD?`<p class="hint" style="margin:8px 0 0">마지막 잔고 기록 ${fd(st.balD)}</p>`:'<p class="hint" style="margin:8px 0 0">통장 합계를 기록하면 달성률이 나와요</p>'}</section>`;
+  <div class="row" style="margin-top:6px;align-items:flex-end"><div style="font-size:17px;font-weight:700">${esc(st.name)} 마련</div><div style="text-align:right"><div class="n" style="font-size:30px;font-weight:600;line-height:1">${Math.round(st.prog*100)}%</div><div class="hint" style="font-size:11px">전체 진행률</div></div></div>
+  ${flowBar(st)}<div class="row hint" style="font-size:11px;margin-top:4px"><span><i class="sq" style="background:#8FC1AE"></i>확보 <i class="sq" style="background:var(--green)"></i>현금</span><span>현금 달성 ${Math.round(st.cashPct*100)}%</span></div>
+  ${waterfall(st)}${monthlyLine(st)}
+  <div class="row" style="margin-top:10px;font-size:13px"><span>지금 현금 <b class="n">${won(st.bal)}</b>${st.delta!=null?` <span class="${st.delta>=0?'green':'red'}" style="font-size:12px">${st.delta>=0?'▲':'▼'}${man(Math.abs(st.delta))}</span>`:''}</span><span class="hint">${st.balD?fd(st.balD)+' 기록':'기록 없음'}</span></div>
+  <div class="grid2"><button class="btn pri" data-act="bal">현금 잔고 기록</button><button class="btn" data-edit="${st.id}">${st.date?'일정 수정':'예상 시점 넣기'}</button></div></section>
+  ${st.plan.length>1?`<section class="s" style="border-bottom:1px solid var(--line)"><div class="cap">단계별 현금 계획</div>${planTable(st.plan)}</section>`:''}`;
 }
 function editBal(){
   const h=(S.balances||[]).slice().sort((a,b)=>a.d<b.d?1:-1);
-  openSheet(`<div class="row"><h2>잔고 기록</h2><button class="hbtn" data-x>닫기</button></div>
+  openSheet(`<div class="row"><h2>현금 잔고 기록</h2><button class="hbtn" data-x>닫기</button></div>
+  <p class="hint" style="margin:4px 0 0">입주 자금으로 쓸 통장들의 합계를 적어요.</p>
   <div class="grid2" style="margin-top:0"><label class="f"><span>날짜</span><input type="date" id="bD" value="${today()}"></label><div>${moneyField('bV','통장 합계',0)}</div></div>
   <button class="btn pri" style="width:100%;margin-top:12px" data-save>기록</button>
   ${h.length?`<div style="margin-top:16px;border-top:1px solid var(--ink)">${h.map(x=>`<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)"><span class="n" style="font-size:13px">${fd(x.d)}</span><span style="display:flex;gap:8px;align-items:center"><span class="n">${won(x.v)}</span><button class="hbtn red" data-rmb="${x.id}">지우기</button></span></div>`).join('')}</div>`:''}`,()=>{
     wireMoney();$('[data-x]').onclick=closeSheet;
-    $('[data-save]').onclick=()=>{const d=$('#bD').value||today(),v=num($('#bV').value);if(!$('#bV').value)return;S.balances=(S.balances||[]).filter(x=>x.d!==d);S.balances.push({id:uid(),d,v});closeSheet();commit(`잔고 ${man(v)} 기록`)};
+    $('[data-save]').onclick=()=>{const d=$('#bD').value||today(),v=num($('#bV').value);if(!$('#bV').value)return;S.balances=(S.balances||[]).filter(x=>x.d!==d);S.balances.push({id:uid(),d,v});closeSheet();commit(`현금 잔고 ${man(v)} 기록`)};
     document.querySelectorAll('[data-rmb]').forEach(b=>b.onclick=()=>confirmIn(b,'삭제?',()=>{S.balances=S.balances.filter(x=>x.id!==b.dataset.rmb);commit();editBal()}));
   });
 }
 function vStageCard(st,sd){
   if(!st)return `<article class="card ig"><p class="hint">남은 집값 지급이 없어요.</p></article>`;
-  const p=Math.round(st.pct*100),df=sd&&st.diff,L=Math.min(st.pct,1)*CIRC;
+  const p=Math.round(st.prog*100),df=sd&&st.diff,n=st.need||1,L1=st.secured/n*CIRC,L2=st.cash/n*CIRC;
   return `<article class="card ig" id="scard">
   <div class="row" style="align-items:flex-start"><div><div style="font-size:12px;font-weight:700;letter-spacing:.06em">${esc(S.settings.name||'우리 집')} 입주 자금 · 다음 단계</div><div class="hint">${md(st.asOf)} 기준 · ${st.stageNo}/${st.stages}단계</div></div>
-  <div class="dbox"><div>${st.due?'지급일':'지급 시점'}</div><b style="font-size:${st.due?22:15}px">${st.due?('D-'+Math.max(dday(st.due),0)):esc(st.short)}</b></div></div>
+  <div class="dbox"><div>${st.date?(st.isEst?'예상 시점':'지급일'):'지급 시점'}</div><b style="font-size:${st.date?22:15}px">${st.date?'D-'+Math.max(dday(st.date),0):'미정'}</b></div></div>
   <div style="font-size:24px;font-weight:700;margin-top:14px">${esc(st.name)} 마련</div>
-  ${df?`<div class="diff"><div class="dt">지난 공유(${md(df.since)}) 이후</div><div class="dl"><span>잔고</span><s>${man(df.from)}</s><span>→</span><b class="${df.to>=df.from?'green':'red'}">${man(df.to)}</b><span class="${df.to>=df.from?'green':'red'}" style="font-size:12px;font-weight:700">${df.to>=df.from?'▲':'▼'}${man(Math.abs(df.to-df.from))}</span></div><div class="dx">달성률 ${df.pf}% → ${df.pt}%</div></div>`:''}
-  <div class="dn"><div class="dwrap"><svg width="140" height="140" viewBox="0 0 140 140" aria-hidden="true"><g transform="rotate(-90 70 70)" fill="none" stroke-width="18"><circle cx="70" cy="70" r="54" stroke="#F1D9D4"></circle>${L>0?`<circle cx="70" cy="70" r="54" stroke="#0B6B4F" stroke-dasharray="${L.toFixed(2)} ${CIRC}"></circle>`:''}</g></svg><div class="dc"><b class="n">${p}%</b><span>달성</span></div></div>
-  <div class="lg"><div><span>목표 현금</span><b>${man(st.target)}</b></div><div><span><i style="background:#0B6B4F"></i>현재 잔고</span><b>${man(st.bal)}</b></div><div class="${st.left?'red':'green'}" style="border-top:1px solid var(--line);padding-top:8px"><span>${st.left?'남은 금액':'목표 달성'}</span><b>${st.left?man(st.left):'✓'}</b></div></div></div>
-  <div class="blk"><div class="cap">목표는 이렇게 정했어요</div>
-  <div class="ln"><span>${esc(st.name)}${st.same.length?' 외 같은 날 '+st.same.length+'건':''}</span><b>${man(st.need)}</b></div>
-  ${st.extM.map(x=>`<div class="ln"><span class="hint">− ${esc(x.name)}${x.temp?' (임시)':''}로 충당</span><span>${man(x.v)}</span></div>`).join('')}
-  <div class="ln" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><span>${st.custom?'직접 정한 목표':'통장에 있어야 할 돈'}</span><b>${man(st.target)}</b></div></div>
-  ${st.hist.length>1?`<div class="blk"><div class="row"><div class="cap">잔고 추이</div><span class="hint" style="font-size:11px"><span style="color:#B8321F">- - </span>목표</span></div><div style="margin-top:8px">${spark(st.hist,st.target)}</div><div class="row hint" style="font-size:11px"><span>${fd(st.hist[0].d)}</span><span>${fd(st.hist[st.hist.length-1].d)}</span></div></div>`:''}
-  ${st.ownM.length?`<div class="blk"><div class="cap">이 돈으로 채워요</div>${st.ownM.map(x=>`<div style="display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:13px"><span><span class="chip c-${x.st}">${ST[x.st]}</span> ${esc(x.name)}</span><b>${man(x.v)}</b></div>`).join('')}</div>`:''}
+  ${df?`<div class="diff"><div class="dt">지난 공유(${md(df.since)}) 이후</div><div class="dl"><span>더 모을 돈</span><s>${man(df.mFrom)}</s><span>→</span><b class="${df.mTo<=df.mFrom?'green':'red'}">${man(df.mTo)}</b></div><div class="dx">현금 ${man(df.from)} → ${man(df.to)} · 진행률 ${df.pf}% → ${df.pt}%</div></div>`:''}
+  <div class="dn"><div class="dwrap"><svg width="140" height="140" viewBox="0 0 140 140" aria-hidden="true"><g transform="rotate(-90 70 70)" fill="none" stroke-width="18"><circle cx="70" cy="70" r="54" stroke="#F1D9D4"></circle>${L1>0?`<circle cx="70" cy="70" r="54" stroke="#8FC1AE" stroke-dasharray="${L1.toFixed(2)} ${CIRC}"></circle>`:''}${L2>0?`<circle cx="70" cy="70" r="54" stroke="#0B6B4F" stroke-dasharray="${L2.toFixed(2)} ${CIRC}" stroke-dashoffset="${(-L1).toFixed(2)}"></circle>`:''}</g></svg><div class="dc"><b class="n">${p}%</b><span>진행률</span></div></div>
+  <div class="lg"><div><span>필요한 돈</span><b>${man(st.need)}</b></div><div><span><i style="background:#8FC1AE"></i>확보</span><b>${man(st.secured)}</b></div><div><span><i style="background:#0B6B4F"></i>지금 현금</span><b>${man(st.cash)}</b></div><div class="${st.more?'red':'green'}" style="border-top:1px solid var(--line);padding-top:8px"><span>더 모을 돈</span><b>${st.more?man(st.more):'✓'}</b></div></div></div>
+  ${st.more&&st.months?`<div class="nx" style="margin-top:18px"><div>${st.date.slice(0,4)}년 ${+st.date.slice(5,7)}월까지 ${st.months}개월</div><div class="row"><b style="font-size:20px">매달 ${man(st.monthly)}원 모으기</b></div><p style="color:#9FE0C6">현금 달성 ${Math.round(st.cashPct*100)}% · ${man(st.cash)} / ${man(st.cashNeed)}</p></div>`:st.more?`<div class="note" style="margin-top:18px">예상 시점을 넣으면 매달 모을 돈이 나와요</div>`:`<div class="note" style="margin-top:18px;color:var(--green);font-weight:700">이 단계 현금 준비 완료</div>`}
+  <div class="blk"><div class="cap">이렇게 계산했어요</div>${waterfall(st)}</div>
+  ${st.hist.length>1?`<div class="blk"><div class="row"><div class="cap">현금 잔고 추이</div><span class="hint" style="font-size:11px"><span style="color:#B8321F">- - </span>현금 필요</span></div><div style="margin-top:8px">${spark(st.hist,st.cashNeed)}</div><div class="row hint" style="font-size:11px"><span>${fd(st.hist[0].d)}</span><span>${fd(st.hist[st.hist.length-1].d)}</span></div></div>`:''}
+  ${st.plan.length>1?`<div class="blk"><div class="cap">그다음 단계</div>${st.plan.slice(1).map(s=>`<div class="ln"><span>${esc(s.name.replace(' (취득세·인테리어 등)',''))} <span class="hint">· ${dLab(s)}</span></span><b>${s.more?(s.monthly?'매달 '+man(s.monthly):man(s.more)+' 필요'):'준비 완료'}</b></div>`).join('')}</div>`:''}
   <div class="foot">입주장부 · 다음 단계 리포트</div></article>`;
 }
 function stageText(st,sd){
   if(!st)return '남은 집값 지급이 없어요.';const df=sd&&st.diff;
-  return [`[${S.settings.name||'우리 집'} 입주 자금 · 다음 단계] ${md(st.asOf)} 기준`,`${st.name} 마련 (${st.when})`,`달성률 ${Math.round(st.pct*100)}% · 잔고 ${man(st.bal)} / 목표 ${man(st.target)}`,st.left?`남은 금액 ${man(st.left)}`:'목표 달성!',
-   ...(df?['',`지난 공유 이후 잔고 ${man(df.from)} → ${man(df.to)} (달성률 ${df.pf}% → ${df.pt}%)`]:[]),
-   ...(st.extM.length?['',`따로 충당: ${st.extM.map(x=>x.name+' '+man(x.v)).join(', ')}`]:[])].join('\n');
+  return [`[${S.settings.name||'우리 집'} 입주 자금 · 다음 단계] ${md(st.asOf)} 기준`,`${st.name} 마련 (${st.when}) · 진행률 ${Math.round(st.prog*100)}%`,
+   `필요 ${man(st.need)} − 확보 ${man(st.secured)} = 현금 ${man(st.cashNeed)}`,`지금 현금 ${man(st.cash)} → 더 모을 돈 ${man(st.more)}`,
+   ...(st.more&&st.months?[`${st.months}개월 동안 매달 ${man(st.monthly)}원`]:[]),
+   ...(df?['',`지난 공유 이후 더 모을 돈 ${man(df.mFrom)} → ${man(df.mTo)} (진행률 ${df.pf}% → ${df.pt}%)`]:[]),
+   ...(st.plan.length>1?['','그다음 단계',...st.plan.slice(1).map(s=>`- ${s.name} ${dLab(s)} · ${s.more?(s.monthly?'매달 '+man(s.monthly):man(s.more)+' 필요'):'준비 완료'}`)]:[])].join('\n');
 }
 async function makeStagePng(st,sd){
   try{await document.fonts.ready}catch(e){}
   const W=412,SC=2,F='"IBM Plex Sans KR", sans-serif',M='"IBM Plex Mono", monospace';
-  const cv=document.createElement('canvas');cv.width=W*SC;cv.height=1400*SC;const x=cv.getContext('2d');x.scale(SC,SC);x.fillStyle='#fff';x.fillRect(0,0,W,1400);
+  const cv=document.createElement('canvas');cv.width=W*SC;cv.height=1600*SC;const x=cv.getContext('2d');x.scale(SC,SC);x.fillStyle='#fff';x.fillRect(0,0,W,1600);
   const L=30,R=W-30;let y=36;const T=(t,X,Y,f,c='#16181A',al='left')=>{x.font=f;x.fillStyle=c;x.textAlign=al;x.fillText(t,X,Y)};const rule=()=>{x.fillStyle='#E3E5E8';x.fillRect(L,y,R-L,1)};
+  const row=(l,v,lc='#16181A',vc='#16181A',lf=`400 13px ${F}`,vf=`700 13px ${F}`)=>{T(l,L,y,lf,lc);T(v,R,y,vf,vc,'right')};
   T(`${S.settings.name||'우리 집'} 입주 자금 · 다음 단계`,L,y,`700 12px ${F}`);T(`${md(st.asOf)} 기준 · ${st.stageNo}/${st.stages}단계`,L,y+17,`400 12px ${F}`,'#5B6168');
-  const dt=st.due?'D-'+Math.max(dday(st.due),0):st.short,df_=st.due?`600 22px ${M}`:`700 14px ${F}`;x.font=df_;const dw=Math.max(x.measureText(dt).width+20,72);
-  x.strokeStyle='#16181A';x.lineWidth=2;x.strokeRect(R-dw,y-14,dw,46);T(st.due?'지급일':'지급 시점',R-dw/2,y,`600 10px ${F}`,'#5B6168','center');T(dt,R-dw/2,y+(st.due?24:22),df_,'#16181A','center');
+  const dt=st.date?'D-'+Math.max(dday(st.date),0):'미정',df_=st.date?`600 22px ${M}`:`700 15px ${F}`;x.font=df_;const dw=Math.max(x.measureText(dt).width+20,72);
+  x.strokeStyle='#16181A';x.lineWidth=2;x.strokeRect(R-dw,y-14,dw,46);T(st.date?(st.isEst?'예상 시점':'지급일'):'지급 시점',R-dw/2,y,`600 10px ${F}`,'#5B6168','center');T(dt,R-dw/2,y+(st.date?24:22),df_,'#16181A','center');
   y+=74;T(`${st.name} 마련`,L,y,`700 24px ${F}`);y+=20;
-  const df=sd&&st.diff;if(df){const h=64;x.strokeStyle='#0B6B4F';x.lineWidth=1.5;x.strokeRect(L,y,R-L,h);T(`지난 공유(${md(df.since)}) 이후`,L+14,y+20,`700 11px ${F}`,'#0B6B4F');
-    let xx=L+14,yy=y+44;const put=(t,f,c,s_)=>{x.font=f;const w=x.measureText(t).width;T(t,xx,yy,f,c);if(s_){x.fillStyle=c;x.fillRect(xx,yy-5,w,1)}xx+=w+8};const up=df.to>=df.from,cc=up?'#0B6B4F':'#B8321F';
-    put('잔고',`400 13px ${F}`,'#16181A');put(man(df.from),`400 14px ${F}`,'#8A9097',true);put('→',`400 14px ${F}`);put(man(df.to),`700 17px ${F}`,cc);put(`${up?'▲':'▼'}${man(Math.abs(df.to-df.from))}`,`700 12px ${F}`,cc);put(`(${df.pf}%→${df.pt}%)`,`400 11px ${F}`,'#5B6168');y+=h+18}else y+=6;
-  const cx=L+70,cy=y+70;x.lineWidth=18;x.strokeStyle='#F1D9D4';x.beginPath();x.arc(cx,cy,54,0,Math.PI*2);x.stroke();
-  if(st.pct>0){x.strokeStyle='#0B6B4F';x.beginPath();x.arc(cx,cy,54,-Math.PI/2,-Math.PI/2+Math.min(st.pct,1)*Math.PI*2);x.stroke()}
-  T(Math.round(st.pct*100)+'%',cx,cy+8,`600 30px ${M}`,'#16181A','center');T('달성',cx,cy+26,`400 11px ${F}`,'#5B6168','center');
-  const lx=L+158;let ly=cy-24;T('목표 현금',lx,ly,`400 12px ${F}`);T(man(st.target),R,ly,`700 12px ${F}`,'#16181A','right');ly+=22;x.fillStyle='#0B6B4F';x.fillRect(lx,ly-9,10,10);T('현재 잔고',lx+16,ly,`400 12px ${F}`);T(man(st.bal),R,ly,`700 12px ${F}`,'#16181A','right');ly+=12;x.fillStyle='#E3E5E8';x.fillRect(lx,ly,R-lx,1);ly+=18;
-  T(st.left?'남은 금액':'목표 달성',lx,ly,`400 12px ${F}`,st.left?'#B8321F':'#0B6B4F');T(st.left?man(st.left):'✓',R,ly,`700 13px ${F}`,st.left?'#B8321F':'#0B6B4F','right');
-  y+=162;rule();y+=24;T('목표는 이렇게 정했어요',L,y,`700 12px ${F}`,'#5B6168');y+=24;
-  T(st.name+(st.same.length?` 외 같은 날 ${st.same.length}건`:''),L,y,`400 13px ${F}`);T(man(st.need),R,y,`700 13px ${F}`,'#16181A','right');
-  st.extM.forEach(e=>{y+=20;T(`− ${e.name}${e.temp?' (임시)':''}로 충당`,L,y,`400 12px ${F}`,'#5B6168');T(man(e.v),R,y,`400 12px ${F}`,'#16181A','right')});
-  y+=12;x.fillStyle='#E3E5E8';x.fillRect(L,y,R-L,1);y+=18;T(st.custom?'직접 정한 목표':'통장에 있어야 할 돈',L,y,`400 13px ${F}`);T(man(st.target),R,y,`700 13px ${F}`,'#16181A','right');y+=22;
-  if(st.hist.length>1){rule();y+=24;T('잔고 추이',L,y,`700 12px ${F}`,'#5B6168');T('- - 목표',R,y,`400 11px ${F}`,'#B8321F','right');y+=12;const H=70,w=R-L,vs=st.hist.map(h=>h.v),mx=Math.max(...vs,st.target)*1.05||1;
-    const X=i=>L+8+i*(w-16)/(st.hist.length-1),Y=v=>y+H-6-(v/mx)*(H-16);x.setLineDash([4,3]);x.strokeStyle='#B8321F';x.lineWidth=1;x.beginPath();x.moveTo(L,Y(st.target));x.lineTo(R,Y(st.target));x.stroke();x.setLineDash([]);
+  const df=sd&&st.diff;if(df){x.strokeStyle='#0B6B4F';x.lineWidth=1.5;x.strokeRect(L,y,R-L,72);T(`지난 공유(${md(df.since)}) 이후`,L+14,y+20,`700 11px ${F}`,'#0B6B4F');
+    let xx=L+14,yy=y+44;const put=(t,f,c,s_)=>{x.font=f;const w=x.measureText(t).width;T(t,xx,yy,f,c);if(s_){x.fillStyle=c;x.fillRect(xx,yy-5,w,1)}xx+=w+8};
+    put('더 모을 돈',`400 13px ${F}`);put(man(df.mFrom),`400 14px ${F}`,'#8A9097',true);put('→',`400 14px ${F}`);put(man(df.mTo),`700 17px ${F}`,df.mTo<=df.mFrom?'#0B6B4F':'#B8321F');
+    T(`현금 ${man(df.from)} → ${man(df.to)} · 진행률 ${df.pf}% → ${df.pt}%`,L+14,y+62,`400 12px ${F}`,'#5B6168');y+=72+18}else y+=6;
+  const n=st.need||1,cx=L+70,cy=y+70;x.lineWidth=18;x.strokeStyle='#F1D9D4';x.beginPath();x.arc(cx,cy,54,0,Math.PI*2);x.stroke();
+  let a0=-Math.PI/2;[[st.secured,'#8FC1AE'],[st.cash,'#0B6B4F']].forEach(([v,c])=>{if(v<=0)return;const a1=a0+v/n*Math.PI*2;x.strokeStyle=c;x.beginPath();x.arc(cx,cy,54,a0,a1);x.stroke();a0=a1});
+  T(Math.round(st.prog*100)+'%',cx,cy+8,`600 30px ${M}`,'#16181A','center');T('진행률',cx,cy+26,`400 11px ${F}`,'#5B6168','center');
+  const lx=L+158;let ly=cy-34;const lg=(c,l,v,col='#16181A')=>{if(c){x.fillStyle=c;x.fillRect(lx,ly-9,10,10)}T(l,lx+(c?16:0),ly,`400 12px ${F}`,col);T(v,R,ly,`700 12px ${F}`,col,'right');ly+=21};
+  lg(null,'필요한 돈',man(st.need));lg('#8FC1AE','확보',man(st.secured));lg('#0B6B4F','지금 현금',man(st.cash));x.fillStyle='#E3E5E8';x.fillRect(lx,ly-12,R-lx,1);ly+=4;lg(null,'더 모을 돈',st.more?man(st.more):'✓',st.more?'#B8321F':'#0B6B4F');
+  y+=158;
+  if(st.more&&st.months){x.fillStyle='#16181A';x.fillRect(L,y,R-L,82);T(`${st.date.slice(0,4)}년 ${+st.date.slice(5,7)}월까지 ${st.months}개월`,L+16,y+22,`600 11px ${F}`,'#B9BCC0');T(`매달 ${man(st.monthly)}원 모으기`,L+16,y+50,`700 20px ${F}`,'#fff');T(`현금 달성 ${Math.round(st.cashPct*100)}% · ${man(st.cash)} / ${man(st.cashNeed)}`,L+16,y+70,`400 12px ${F}`,'#9FE0C6');y+=82}
+  else{x.fillStyle='#F6F7F8';x.fillRect(L,y,R-L,44);T(st.more?'예상 시점을 넣으면 매달 모을 돈이 나와요':'이 단계 현금 준비 완료',L+14,y+27,`700 13px ${F}`,st.more?'#16181A':'#0B6B4F');y+=44}
+  y+=22;rule();y+=24;T('이렇게 계산했어요',L,y,`700 12px ${F}`,'#5B6168');y+=24;
+  row('필요한 돈'+(st.same.length?` (같은 날 ${st.same.length}건 포함)`:''),man(st.need));y+=20;
+  row('− 확보 '+(st.secM.map(s=>s.name+(s.temp?'(임시)':'')).join(', ')||'없음'),man(st.secured),'#5B6168','#0B6B4F',`400 12px ${F}`);y+=10;x.fillStyle='#E3E5E8';x.fillRect(L,y,R-L,1);y+=18;
+  row('= 현금으로 채울 돈',man(st.cashNeed));y+=20;row('− 지금 현금',man(st.cash),'#5B6168','#0B6B4F',`400 12px ${F}`);y+=10;x.fillStyle='#16181A';x.fillRect(L,y,R-L,1);x.fillRect(L,y+3,R-L,1);y+=21;
+  row('= 더 모아야 할 돈',st.more?man(st.more):'0 ✓','#16181A',st.more?'#B8321F':'#0B6B4F',`700 13px ${F}`,`700 15px ${F}`);
+  if(st.revM.length){y+=20;T('검토 중이라 미포함: '+st.revM.map(r=>r.name+' '+man(r.v)).join(', '),L,y,`400 11px ${F}`,'#8A5A00')}y+=22;
+  if(st.hist.length>1){rule();y+=24;T('현금 잔고 추이',L,y,`700 12px ${F}`,'#5B6168');T('- - 현금 필요',R,y,`400 11px ${F}`,'#B8321F','right');y+=12;const H=70,w=R-L,vs=st.hist.map(h=>h.v),mx=Math.max(...vs,st.cashNeed)*1.05||1;
+    const X=i=>L+8+i*(w-16)/(st.hist.length-1),Y=v=>y+H-6-(v/mx)*(H-16);x.setLineDash([4,3]);x.strokeStyle='#B8321F';x.lineWidth=1;x.beginPath();x.moveTo(L,Y(st.cashNeed));x.lineTo(R,Y(st.cashNeed));x.stroke();x.setLineDash([]);
     x.strokeStyle='#0B6B4F';x.lineWidth=2;x.beginPath();st.hist.forEach((h,i)=>i?x.lineTo(X(i),Y(h.v)):x.moveTo(X(i),Y(h.v)));x.stroke();x.fillStyle='#0B6B4F';st.hist.forEach((h,i)=>{x.beginPath();x.arc(X(i),Y(h.v),3,0,Math.PI*2);x.fill()});
-    y+=H+14;T(fd(st.hist[0].d),L,y,`400 11px ${M}`,'#5B6168');T(fd(st.hist[st.hist.length-1].d),R,y,`400 11px ${M}`,'#5B6168','right');y+=14}
-  if(st.ownM.length){y+=8;rule();y+=24;T('이 돈으로 채워요',L,y,`700 12px ${F}`,'#5B6168');st.ownM.forEach(o=>{y+=22;const col={confirmed:'#0B6B4F',planned:'#0B6B4F',review:'#8A5A00'}[o.st];x.font=`700 11px ${F}`;const cw=x.measureText(ST[o.st]).width+10;
-    if(o.st==='confirmed'){x.fillStyle=col;x.fillRect(L,y-12,cw,16);T(ST[o.st],L+5,y,`700 11px ${F}`,'#fff')}else{x.strokeStyle=col;x.lineWidth=1;x.strokeRect(L+.5,y-11.5,cw,15);T(ST[o.st],L+5,y,`700 11px ${F}`,col)}
-    T(o.name,L+cw+8,y,`400 13px ${F}`);T(man(o.v),R,y,`700 13px ${F}`,'#16181A','right')});y+=10}
+    y+=H+14;T(fd(st.hist[0].d),L,y,`400 11px ${M}`,'#5B6168');T(fd(st.hist[st.hist.length-1].d),R,y,`400 11px ${M}`,'#5B6168','right');y+=16}
+  if(st.plan.length>1){rule();y+=24;T('그다음 단계',L,y,`700 12px ${F}`,'#5B6168');st.plan.slice(1).forEach(s=>{y+=22;T(`${s.name.replace(' (취득세·인테리어 등)','')} · ${dLab(s)}`,L,y,`400 13px ${F}`);T(s.more?(s.monthly?'매달 '+man(s.monthly):man(s.more)+' 필요'):'준비 완료',R,y,`700 13px ${F}`,'#16181A','right')});y+=8}
   y+=26;T('입주장부 · 다음 단계 리포트',W/2,y,`400 10px ${F}`,'#8A9097','center');y+=20;x.strokeStyle='#16181A';x.lineWidth=1;x.strokeRect(10.5,10.5,W-21,y-11);
   const Hh=y+10,out=document.createElement('canvas');out.width=W*SC;out.height=Hh*SC;out.getContext('2d').drawImage(cv,0,0);return new Promise(res=>out.toBlob(res,'image/png'));
 }
@@ -537,7 +580,7 @@ function editItem(id,cat){
   <div class="row" style="align-items:flex-end;gap:8px"><div style="flex:1">${moneyField('ePaid','지급한 금액',it.paid)}</div><button class="btn" style="margin-bottom:22px" data-full>전액</button></div>
   <div class="grid2" style="margin-top:0"><label class="f"><span>지급 예정일</span><input type="date" id="eDue" value="${esc(it.due)}"></label><label class="f"><span>실제 지급일</span><input type="date" id="ePd" value="${esc(it.paidDate)}"></label></div>
   <label class="f"><span>일정 메모</span><input id="eDn" value="${esc(it.dueNote)}" placeholder="예: 토지거래허가 후"></label>
-  ${it.cat==='house'?`<div id="tgtW">${moneyField('eTgt','목표 현금 (그날 통장에 있어야 할 돈)',it.target||0,'· 비우면 추천값')}</div>`:''}
+  ${it.cat==='house'?`<label class="f"><span>예상 시점 (지급일이 미정일 때)</span><input type="date" id="eExp" value="${esc(it.expDate||'')}"><div class="help">매달 모을 돈 계산에 써요. 지급 예정일이 있으면 그 날짜가 우선이에요.</div></label>`:''}
   <label class="f"><span>메모 (업체·계좌·특이사항)</span><textarea id="eMemo" rows="2">${esc(it.memo)}</textarea></label>
   <label class="toggle"><input type="checkbox" id="eEv" ${it.evidence?'checked':''}>양도세 필요경비 증빙 보관</label>
   <button class="btn pri" style="width:100%;margin-top:12px" data-save>저장</button>
@@ -546,7 +589,7 @@ function editItem(id,cat){
     $('[data-x]').onclick=closeSheet;
     $('[data-full]').onclick=()=>{const a=num($('#eAmt').value);$('#ePaid').value=won(a);$('#ePaid').dispatchEvent(new Event('input'));if(!$('#ePd').value)$('#ePd').value=today()};
     $('[data-save]').onclick=()=>{
-      const n={...it,name:$('#eName').value.trim()||'(이름 없음)',cat:$('#eCat').value,auto:auto?auto.checked:false,amount:auto&&auto.checked?0:num($('#eAmt').value),paid:num($('#ePaid').value),due:$('#eDue').value,paidDate:$('#ePd').value,dueNote:$('#eDn').value.trim(),memo:$('#eMemo').value.trim(),evidence:$('#eEv').checked,target:$('#eTgt')?num($('#eTgt').value):(it.target||0)};
+      const n={...it,name:$('#eName').value.trim()||'(이름 없음)',cat:$('#eCat').value,auto:auto?auto.checked:false,amount:auto&&auto.checked?0:num($('#eAmt').value),paid:num($('#ePaid').value),due:$('#eDue').value,paidDate:$('#ePd').value,dueNote:$('#eDn').value.trim(),memo:$('#eMemo').value.trim(),evidence:$('#eEv').checked,expDate:$('#eExp')?$('#eExp').value:(it.expDate||'')};
       if(n.paid&&!n.paidDate)n.paidDate=today();
       const msgs=[];if(isNew)msgs.push(`${n.name} 항목 추가`);else{if(amt(n)!==amt(it))msgs.push(`${n.name} 예정 ${man(amt(it))} → ${man(amt(n))}`);if(n.paid!==it.paid)msgs.push(`${n.name} ${man(n.paid)} 지급`);if(n.due!==it.due&&n.due)msgs.push(`${n.name} 날짜 ${fd(n.due)}`)}
       if(isNew)S.items.push(n);else S.items[S.items.findIndex(i=>i.id===it.id)]=n;closeSheet();commit(msgs.join(', '));};
@@ -707,7 +750,7 @@ document.addEventListener('click',async e=>{
 function onHash(){const h=location.hash.slice(1);route=['home','ledger','funding','report','setup'].includes(h)?h:'home';closeSheet();render();window.scrollTo(0,0)}
 addEventListener('hashchange',onHash);
 
-function markShared(r){if(r&&r.snap){S.settings.lastReport=r.snap;S.settings.lastReportAt=today()}else if(r){S.settings.lastStage={id:r.id,asOf:today(),bal:r.bal,target:r.target}}commit('리포트 공유')}
+function markShared(r){if(r&&r.snap){S.settings.lastReport=r.snap;S.settings.lastReportAt=today()}else if(r){S.settings.lastStage={id:r.id,asOf:today(),bal:r.bal,more:r.more,prog:r.prog}}commit('리포트 공유')}
 function saveFile(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
 
 /* ---------- 구글 드라이브 ---------- */
