@@ -467,17 +467,17 @@ function vStageMini(st){
   <div class="row" style="margin-top:6px;align-items:flex-end"><div style="font-size:17px;font-weight:700">${esc(st.name)} 마련</div><div style="text-align:right"><div class="n" style="font-size:30px;font-weight:600;line-height:1">${Math.round(st.prog*100)}%</div><div class="hint" style="font-size:11px">전체 진행률</div></div></div>
   ${flowBar(st)}<div class="row hint" style="font-size:11px;margin-top:4px"><span><i class="sq" style="background:#8FC1AE"></i>확보 <i class="sq" style="background:var(--green)"></i>현금</span><span>현금 달성 ${Math.round(st.cashPct*100)}%</span></div>
   ${waterfall(st)}${monthlyLine(st)}
-  <div class="row" style="margin-top:10px;font-size:13px"><span>지금 현금 <b class="n">${won(st.bal)}</b>${st.delta!=null?` <span class="${st.delta>=0?'green':'red'}" style="font-size:12px">${st.delta>=0?'▲':'▼'}${man(Math.abs(st.delta))}</span>`:''}</span><span class="hint">${st.balD?fd(st.balD)+' 기록':'기록 없음'}</span></div>
-  <div class="grid2"><button class="btn pri" data-act="bal">현금 잔고 기록</button><button class="btn" data-edit="${st.id}">${st.date?'일정 수정':'예상 시점 넣기'}</button></div></section>
+  <div class="row" style="margin-top:10px;font-size:13px"><span>지금 현금 <b class="n">${won(st.bal)}</b>${st.delta!=null?` <span class="${st.delta>=0?'green':'red'}" style="font-size:12px">${st.delta>=0?'▲':'▼'}${man(Math.abs(st.delta))}</span>`:''}</span><span class="hint">${st.balD?fd(st.balD)+' 기록':'기록 없음'}</span></div>${fundLine()}
+  <div class="grid2"><button class="btn ${linkOn()&&FUND?'':'pri'}" data-act="bal">${linkOn()&&FUND?'잔고 기록 보기':'현금 잔고 기록'}</button><button class="btn" data-edit="${st.id}">${st.date?'일정 수정':'예상 시점 넣기'}</button></div></section>
   ${st.plan.length>1?`<section class="s" style="border-bottom:1px solid var(--line)"><div class="cap">단계별 현금 계획</div>${planTable(st.plan)}</section>`:''}`;
 }
 function editBal(){
   const h=(S.balances||[]).slice().sort((a,b)=>a.d<b.d?1:-1);
   openSheet(`<div class="row"><h2>현금 잔고 기록</h2><button class="hbtn" data-x>닫기</button></div>
-  <p class="hint" style="margin:4px 0 0">입주 자금으로 쓸 통장들의 합계를 적어요.</p>
+  <p class="hint" style="margin:4px 0 0">${linkOn()&&FUND?'가계부와 연동 중이라 오늘 잔고는 가계부 값으로 자동 기록돼요. 지난 날짜는 직접 넣을 수 있어요.':'입주 자금으로 쓸 통장들의 합계를 적어요.'}</p>
   <div class="grid2" style="margin-top:0"><label class="f"><span>날짜</span><input type="date" id="bD" value="${today()}"></label><div>${moneyField('bV','통장 합계',0)}</div></div>
   <button class="btn pri" style="width:100%;margin-top:12px" data-save>기록</button>
-  ${h.length?`<div style="margin-top:16px;border-top:1px solid var(--ink)">${h.map(x=>`<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)"><span class="n" style="font-size:13px">${fd(x.d)}</span><span style="display:flex;gap:8px;align-items:center"><span class="n">${won(x.v)}</span><button class="hbtn red" data-rmb="${x.id}">지우기</button></span></div>`).join('')}</div>`:''}`,()=>{
+  ${h.length?`<div style="margin-top:16px;border-top:1px solid var(--ink)">${h.map(x=>`<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)"><span class="n" style="font-size:13px">${fd(x.d)}</span><span style="display:flex;gap:8px;align-items:center"><span class="n">${won(x.v)}</span>${x.src==='gagyebu'?'<span class="hint" style="font-size:11px">가계부</span>':''}<button class="hbtn red" data-rmb="${x.id}">지우기</button></span></div>`).join('')}</div>`:''}`,()=>{
     wireMoney();$('[data-x]').onclick=closeSheet;
     $('[data-save]').onclick=()=>{const d=$('#bD').value||today(),v=num($('#bV').value);if(!$('#bV').value)return;S.balances=(S.balances||[]).filter(x=>x.d!==d);S.balances.push({id:uid(),d,v});closeSheet();commit(`현금 잔고 ${man(v)} 기록`)};
     document.querySelectorAll('[data-rmb]').forEach(b=>b.onclick=()=>confirmIn(b,'삭제?',()=>{S.balances=S.balances.filter(x=>x.id!==b.dataset.rmb);commit();editBal()}));
@@ -553,6 +553,9 @@ function vSetup(){
   <label class="toggle"><input type="checkbox" id="sOver" ${S.settings.over85?'checked':''}>전용 85㎡ 초과 (농어촌특별세 0.2%)</label>
   <div class="note" style="margin-top:8px"><b>취득세 추정</b><div class="row n"><span style="font-family:inherit">취득세 ${t.r}%</span><span>${won(t.acq)}</span></div><div class="row n"><span style="font-family:inherit">지방교육세</span><span>${won(t.edu)}</span></div>${t.nong?`<div class="row n"><span style="font-family:inherit">농특세</span><span>${won(t.nong)}</span></div>`:''}<div class="hint" style="margin-top:6px">1주택 일반세율 기준 참고치예요. 감면·중과는 반영하지 않았어요. 실제 금액은 장부의 '취득세·교육세' 항목에서 자동 계산을 끄고 직접 넣을 수 있어요.</div></div>
   <button class="btn pri" style="width:100%;margin-top:14px" data-act="saveSetup">저장</button></section>
+  <section class="s"><h2>가계부 연동</h2>
+  <label class="toggle" style="justify-content:space-between"><span>가계부 입주자금 잔액 자동 연동</span><input type="checkbox" id="sLink" ${linkOn()?'checked':''}></label>
+  <p class="hint">${FUND?`연결됨 · ${(FUND.accts||[]).length}개 계좌 · 합계 ${won(FUND.total)}`:'가계부를 찾지 못했어요. 같은 github.io 아이디 아래에서, 같은 폰 크롬으로 가계부를 한 번 연 뒤 입주자금 계좌의 \'입주자금으로 사용\'을 켜 주세요.'}</p></section>
   <section class="s"><h2>구글 드라이브 백업</h2>
   <label class="f"><span>구글 클라이언트 ID (그린노트와 같은 것)</span><input id="gId" value="${esc(localStorage.getItem('ipju.gid')||'')}" placeholder="xxxx.apps.googleusercontent.com" style="font-size:14px"></label>
   <div class="grid2"><button class="btn pri" data-act="gsave">드라이브에 백업</button><button class="btn" data-act="gload">드라이브에서 불러오기</button></div>
@@ -718,6 +721,7 @@ function render(){
   $('#main').innerHTML=route==='ledger'?vLedger(c):route==='funding'?vFunding(c):route==='report'?vReport(c):route==='setup'?vSetup():vHome(c);
   if(route==='setup'){const p=$('#sPrice');p.addEventListener('input',()=>{const v=num(p.value);p.value=v?won(v):'';p.parentElement.querySelector('[data-man]').textContent=man(v)+' 원'});
     $('#imp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d.items||!d.sources)throw 0;S=d;commit('백업에서 불러옴');toast('불러왔어요')}catch(err){toast('입주장부 백업 파일이 아니에요')}})}
+  const sl=$('#sLink');sl&&sl.addEventListener('change',()=>{S.settings.linkFund=sl.checked;persist();syncFund();render()});
   const sdf=$('#sdiff');sdf&&sdf.addEventListener('change',()=>{S.settings.showDiff=sdf.checked;persist();render()});
   const ir=$('#incR');ir&&ir.addEventListener('change',()=>{incReview=ir.checked;render()});
 }
@@ -735,6 +739,7 @@ document.addEventListener('click',async e=>{
   else if(t.dataset.go){location.hash=route==='setup'?'home':'setup'}
   else{const a=t.dataset.act,c0=S&&calc(),stg=S&&(S.settings.reportMode||'stage')==='stage'&&route==='report',r=S&&(stg?stageInfo(c0):info(c0)),sd=S&&S.settings.showDiff!==false;
     if(a==='bal'){editBal();return}
+    if(a==='fundView'){if(FUND)viewFund();return}
     if(a==='seed'){S=template();commit('장부 시작')}
     else if(a==='saveSetup'){const n=$('#sName').value.trim(),p=num($('#sPrice').value),o=$('#sOver').checked;const m=[];if(p!==S.settings.price)m.push(`매매가 ${man(p)}`);S.settings={...S.settings,name:n,price:p,over85:o};commit(m.join(', '));toast('저장했어요')}
     else if(a==='copytxt'){const txt=stg?stageText(r,sd):reportText(r,sd);try{if(navigator.share){await navigator.share({text:txt});markShared(r);return}}catch(err){if(err&&err.name==='AbortError')return}
@@ -776,10 +781,38 @@ async function drive(kind){
   }catch(e){toast(e.message||'드라이브 오류')}
 }
 
-/* ---------- 시작 ---------- *//* ---------- 시작 ---------- */
+/* ---------- 가계부 연동 ---------- */
+let FUND=null;
+const linkOn=()=>S&&S.settings.linkFund!==false;
+function readFund(){try{const f=JSON.parse(localStorage.getItem('gagyebu.fund')||'null');return f&&typeof f.total==='number'?f:null}catch(e){return null}}
+function syncFund(){
+  FUND=readFund();if(!S||!linkOn()||!FUND)return false;
+  const d=today(),v=Math.round(FUND.total);S.balances=S.balances||[];
+  const ex=S.balances.find(x=>x.d===d);if(ex&&ex.v===v&&ex.src==='gagyebu')return false;
+  if(ex){ex.v=v;ex.src='gagyebu'}else S.balances.push({id:uid(),d,v,src:'gagyebu'});
+  persist();return true;
+}
+function fundLine(){
+  if(!linkOn())return '';if(!FUND)return `<p class="hint" style="margin:6px 0 0">가계부 연동 켜짐 · 가계부에서 '입주자금으로 사용' 계좌를 찾지 못했어요</p>`;
+  const t=new Date(FUND.at||Date.now()),n=(FUND.accts||[]).length;
+  return `<button class="src" data-act="fundView" style="margin-top:8px;border:1px solid var(--line);padding:8px 10px"><div><div style="font-size:12px;font-weight:700">가계부 연동</div><div class="sm">${esc(n?(FUND.accts[0].name+(n>1?` 외 ${n-1}개`:'')):'계좌 없음')} · ${t.getMonth()+1}.${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 갱신</div></div><span class="n" style="font-size:13px">${won(FUND.total)}</span></button>`;
+}
+function viewFund(){
+  openSheet(`<div class="row"><h2>가계부 연동 내역</h2><button class="hbtn" data-x>닫기</button></div>
+  <p class="hint">가계부에서 '입주자금으로 사용'을 켠 계좌의 이번 달 잔액이에요. 가계부에 기록하면 여기도 자동으로 바뀌고, 하루 한 번 잔고 기록으로 남아요.</p>
+  <div style="border-top:1px solid var(--ink);margin-top:8px">${(FUND.accts||[]).map(a=>`<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)"><span>${esc(a.name)}</span><span class="n">${won(a.bal)}</span></div>`).join('')}
+  <div class="total"><span style="font-weight:700">합계</span><span class="n" style="font-weight:600">${won(FUND.total)}</span></div></div>
+  <button class="btn" style="width:100%;margin-top:14px" data-bal2>잔고 기록 보기·직접 입력</button>`,()=>{$('[data-x]').onclick=closeSheet;$('[data-bal2]').onclick=()=>{closeSheet();editBal()}});
+}
+
+/* ---------- 시작 ---------- */
 try{const l=localStorage.getItem(KEY);if(l)S=JSON.parse(l)}catch(e){}
 if(!S){S=seeded();persist()}
 S.meta=S.meta||{changedAt:'',backupAt:''};
+syncFund();
+const refund=()=>{syncFund();if(!$('#layer').innerHTML)render()};
+addEventListener('storage',e=>{if(e.key==='gagyebu.fund')refund()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refund()});
 route=(['home','ledger','funding','report','setup'].includes(location.hash.slice(1))?location.hash.slice(1):'home');
 ready=true;render();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
